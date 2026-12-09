@@ -1,10 +1,10 @@
 //! The crafter's entity as the host holds it, and what the terminal reaches it by: slots, settings, the crafters on a grid.
 
 use super::logic::{self, Bench, PATTERNS, PATTERN_ITEM, REDSTONE_CARD, Saved, SPEED_CARD, Stack, UPGRADES};
-use super::wire::{PATTERN_SLOTS, ShowMode};
+use super::wire::PATTERN_SLOTS;
 use crate::addons::extendedae::machine_kit::power;
 use crate::api::crafting::{PatternView, decode_pattern};
-use crate::api::device::{node_block, same_grid};
+use crate::api::device::{custom_name_of, node_block};
 use crate::api::storage::{self, extract_energy, key_of_stack, key_to_string, stack_of_key};
 use crate::api::{Actionable, AeKey, Pos};
 use mod_api::*;
@@ -191,6 +191,8 @@ pub(crate) struct CrafterRef {
 /// A crafter's pattern slots as the terminal lists them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CrafterView {
+    /// The anvil name.
+    pub(crate) name: Option<String>,
     pub(crate) patterns: Vec<Option<ItemStack>>,
     pub(crate) enabled: [bool; PATTERN_SLOTS],
     pub(crate) invalid: [bool; PATTERN_SLOTS],
@@ -198,35 +200,32 @@ pub(crate) struct CrafterView {
     pub(crate) show: bool,
 }
 
-/// Every Quantum Crafter on the grid of `node`, in position order.
-pub(crate) fn crafters_on(host: &dyn Host, node: Pos) -> Vec<CrafterRef> {
+/// Every Quantum Crafter block in the host's dimension, on any grid, in position order.
+pub(crate) fn positions(host: &dyn Host) -> Vec<Pos> {
     let mut all: Vec<Pos> = registry().as_ref().map(|set| set.iter().filter(|(d, _)| *d == host.dimension()).map(|(_, p)| *p).collect()).unwrap_or_default();
     all.sort_unstable();
-    let Some(level) = host.level(host.dimension()) else { return Vec::new() };
-    all.into_iter()
-        .filter(|pos| same_grid(host, node, *pos) && node_block(host, *pos).as_deref() == Some(super::wire::CRAFTER))
-        .filter_map(|pos| Some(CrafterRef { pos, entity: host.block_entity(level, pos)? }))
-        .collect()
+    all
+}
+
+/// The crafter at `pos`; None when no crafter block is there.
+pub(crate) fn crafter_at(host: &dyn Host, pos: Pos) -> Option<CrafterRef> {
+    if !registry().as_ref().is_some_and(|set| set.contains(&(host.dimension(), pos))) || node_block(host, pos).as_deref() != Some(super::wire::CRAFTER) {
+        return None;
+    }
+    let level = host.level(host.dimension())?;
+    Some(CrafterRef { pos, entity: host.block_entity(level, pos)? })
 }
 
 pub(crate) fn view(host: &dyn Host, c: &CrafterRef) -> Option<CrafterView> {
     let snap = snapshot_of(host, c.entity)?;
     let saved = Saved::from_nbt(&snap.nbt);
     Some(CrafterView {
+        name: custom_name_of(&snap.nbt),
         patterns: PATTERNS.map(|i| snap.items[i].clone()).collect(),
         enabled: std::array::from_fn(|i| saved.jobs[i].enabled),
         invalid: saved.invalid,
         show: saved.show,
     })
-}
-
-/// Whether the terminal lists a crafter in `mode` (`QuantumCrafterTermMenu`'s filter).
-pub(crate) fn listed(view: &CrafterView, mode: ShowMode) -> bool {
-    match mode {
-        ShowMode::All => true,
-        ShowMode::Visible => view.show,
-        ShowMode::NotFull => view.show && view.patterns.iter().any(Option::is_none),
-    }
 }
 
 /// Whether a pattern slot takes `stack`.

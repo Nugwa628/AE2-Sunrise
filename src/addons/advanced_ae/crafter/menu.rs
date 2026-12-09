@@ -3,10 +3,10 @@
 use super::block;
 use super::host::{self, CrafterRef, Snapshot, id_of};
 use super::logic::{self, Saved};
-use super::wire::{CRAFTER_MENU, NET_CRAFTER, PATTERN_CONFIG_MENU, PATTERN_SLOTS};
+use super::screen::{Rows, encode_rows};
+use super::wire::{CRAFTER_MENU, NET_CRAFTER, NET_ROWS, PATTERN_CONFIG_MENU, PATTERN_SLOTS};
 use crate::addons::advanced_ae::wire::RELATIVE;
 use crate::api::menu::{PROTOCOL, rate_ok, register_server_tick};
-use crate::api::storage::key_to_string;
 use mod_api::*;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -26,8 +26,6 @@ pub(crate) const BTN_CLEAR_SIDES: i32 = 35;
 pub(crate) const BTN_SIDE: i32 = 48;
 /// The pattern config menu's back button.
 pub(crate) const BTN_BACK: i32 = 0;
-/// Server to client: the open pattern config's rows.
-pub(crate) const NET_ROWS: &str = "advanced_ae:quantum_crafter_rows";
 
 /// Where the config's back button goes.
 #[derive(Clone, Copy)]
@@ -165,29 +163,14 @@ pub(crate) fn open_pattern_config(host: &mut dyn ServerHost, player: u128, craft
     true
 }
 
-/// The rows the config screen draws, one text line each: `in`, key, amount per craft, keep; then `out`, key, amount, limit.
-pub(crate) fn rows_text(slot: usize, inputs: &[(String, i64, i64)], output: Option<(String, i64, i64)>) -> String {
-    let mut lines = vec![format!("slot\t{slot}")];
-    lines.extend(inputs.iter().map(|(k, n, keep)| format!("in\t{k}\t{n}\t{keep}")));
-    lines.extend(output.map(|(k, n, limit)| format!("out\t{k}\t{n}\t{limit}")));
-    lines.join("\n")
-}
-
+/// The rows the open config screen draws (`screen::encode_rows`): each input with its keep amount, then the output and its limit.
 fn rows_of(host: &dyn Host, snap: &Snapshot, slot: usize) -> Option<String> {
     let saved = Saved::from_nbt(&snap.nbt);
     let view = host::patterns_of(host, snap).into_iter().nth(slot).flatten()?;
     let job = &saved.jobs[slot];
-    let inputs: Vec<_> = view
-        .inputs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, input)| {
-            let (key, _) = input.possible.first()?;
-            Some((key_to_string(key), logic::required_total(input, 0), job.keep.get(i).copied().unwrap_or(0)))
-        })
-        .collect();
-    let output = view.outputs.first().map(|(k, n)| (key_to_string(k), *n, job.limit));
-    Some(rows_text(slot, &inputs, output))
+    let inputs = view.inputs.iter().enumerate().filter_map(|(i, input)| Some((input.possible.first()?.0.clone(), job.keep.get(i).copied().unwrap_or(0)))).collect();
+    let output = view.outputs.first().map(|(key, _)| key.clone());
+    Some(encode_rows(&Rows { slot, limit: job.limit, output, inputs }))
 }
 
 /// A client's edit: `keep\t<slot>\t<input>\t<amount>` or `limit\t<slot>\t<amount>`.
@@ -375,11 +358,5 @@ mod tests {
         for bad in [&b"limit\t9\t1"[..], b"limit\t0\t-1", b"keep\t0\t0", b"nope", b"\xff", b"limit\t0\tx"] {
             assert_eq!(decode_edit(bad), None);
         }
-    }
-
-    #[test]
-    fn the_rows_text_lists_inputs_then_the_output() {
-        let text = rows_text(3, &[("a".into(), 2, 5), ("b".into(), 1, 0)], Some(("c".into(), 4, 100)));
-        assert_eq!(text, "slot\t3\nin\ta\t2\t5\nin\tb\t1\t0\nout\tc\t4\t100");
     }
 }

@@ -2,6 +2,7 @@
 
 use mod_api::{Registrar, RegistrationContext};
 
+pub(crate) mod cards;
 pub(crate) mod effects;
 pub(crate) mod grid;
 pub(crate) mod hotkeys;
@@ -10,6 +11,7 @@ pub(crate) mod menu;
 pub(crate) mod power;
 pub(crate) mod render;
 pub(crate) mod screen;
+pub(crate) mod vanilla_model;
 pub(crate) mod wire;
 
 pub(crate) fn register(r: &mut dyn Registrar, cx: &RegistrationContext) {
@@ -17,6 +19,8 @@ pub(crate) fn register(r: &mut dyn Registrar, cx: &RegistrationContext) {
     effects::register(r);
     hotkeys::register(r, cx);
     render::register(r);
+    cards::register(r);
+    vanilla_model::register(r);
 }
 
 pub(crate) fn forget_all() {
