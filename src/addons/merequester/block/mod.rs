@@ -1,3 +1,6 @@
+mod card;
+
+use crate::addons::extendedae::machine_kit::orient;
 use crate::addons::merequester::REQUESTER_BLOCK;
 use crate::addons::merequester::logic::{
     self, DEFAULT_IDLE_ENERGY, DEFAULT_REQUEST_LIMIT, DEFAULT_REQUIRE_CHANNEL, MAX_REQUEST_LIMIT,
@@ -44,6 +47,7 @@ pub(crate) fn register(r: &mut dyn Registrar, _cx: &RegistrationContext) {
         .ticker_when(|_, _, _| true)
         .build();
     let _ = r.block_entity_part(&ty, RequesterBlock);
+    card::register(r);
 }
 
 pub(crate) fn config() -> RequesterConfig {
@@ -295,6 +299,15 @@ struct RequesterBlock;
 
 #[mod_api::sunrise_part]
 impl BlockPart for RequesterBlock {
+    fn state_for_placement(
+        &self,
+        level: LevelSide<'_>,
+        event: &mut StateForPlacementEvent<'_>,
+    ) -> Option<Option<BlockState>> {
+        let LevelSide::Server(level) = level else { return None };
+        Some(orient::placement_full(level, event))
+    }
+
     fn use_without_item(
         &self,
         side: HostSide<'_>,
