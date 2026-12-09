@@ -4,6 +4,7 @@
 use crate::addons::advanced_ae::crafter::wire::{CACHE_SIZE, CONFIGURATOR, Routine};
 use crate::api::AmountFormat;
 use crate::api::hosts::{MonitorLogic, MonitorView};
+use crate::api::storage::key_to_string;
 use mod_api::{ClientHost, Compound, JavaString, Tag};
 
 /// Server ticks between samples; the logic runs every 10, so every other call samples.
@@ -19,6 +20,7 @@ const STEADY: u32 = OPAQUE;
 // The logic's own data (`MonitorLogic`'s compound).
 const ROUTINE: &str = "routine";
 const CACHE: &str = "cache";
+const KEY: &str = "key";
 const TEXT: &str = "text";
 const COLOR: &str = "color";
 
@@ -161,16 +163,22 @@ fn face_line(own: &Compound) -> Option<(String, u32)> {
 impl MonitorLogic for ThroughputLogic {
     fn tick(&self, view: &MonitorView<'_>, own: &mut Compound) {
         let Some(key) = view.key.filter(|_| view.active) else {
-            for field in [CACHE, TEXT, COLOR] {
+            for field in [CACHE, KEY, TEXT, COLOR] {
                 own.remove(&name(field));
             }
             return;
         };
-        let mut cache = read_cache(own);
+        let key_str = key_to_string(key);
+        let prev_key = match own.get(&name(KEY)) {
+            Some(Tag::String(s)) => Some(s.to_string_lossy().to_string()),
+            _ => None,
+        };
+        let mut cache = if prev_key.as_deref() == Some(key_str.as_str()) { read_cache(own) } else { Vec::new() };
         if view.game_tick.is_multiple_of(SAMPLE_EVERY) {
             push(&mut cache, view.amount, view.game_tick);
         }
         let (text, color) = rate_line(&cache, routine_of(own), |n| key.format_amount(n, AmountFormat::Slot));
+        own.insert(name(KEY), Tag::String(name(&key_str)));
         write_cache(own, &cache);
         own.insert(name(TEXT), Tag::String(name(&text)));
         own.insert(name(COLOR), Tag::Int(color as i32));

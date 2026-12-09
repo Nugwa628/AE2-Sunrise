@@ -612,9 +612,10 @@ item extension is attached.
   deficit, capped by what the container takes; "craft only" only asks. A stock at or over `target` moves nothing.
 - `BusLogic::import_steps` (export bus hosts) answers the import pass that follows the export run in the same tick; `None`
   is no pass. Steps run in order. `Excess { key, keep }` imports only `key` (fuzzy per the part's Fuzzy Card), at most
-  what the container holds above `keep`, and spends the pass's operations (the run's, by speed). `Filter` is AE2's
-  import through the part's config (an empty config takes everything) with a fresh full budget, as AdvancedIOBusPart
-  does. Both passes count toward the part's tick rate.
+  what the container holds above `keep`, and spends the pass's operations (the run's, by speed). `Filter` runs only if
+  operations remain (`spent < per`), imports through the inverted part config (everything excluded by the export filter,
+  or everything when the config is empty), and uses a fresh full budget, as AdvancedIOBusPart does. Both passes count
+  toward the part's tick rate.
 - `HostSpec::with_card_slots(n)` is for buses (import, export, storage, formation plane) only, `n` in `1..=8`; other
   than AE2's 5 it needs a custom menu. The slots are 0..n of the part's menu, with the slot rules and `PartView::cards`
   as AE2's. Cards beyond a part's `extra_cards` limits stay refused.

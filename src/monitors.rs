@@ -239,7 +239,7 @@ pub(crate) fn use_part(
         debug(&format!("monitor: use_part {id} {vpos:?}: off hand, pass"));
         return Some(InteractionResult::Pass);
     }
-    let Some(own) = crate::bus::nbt_at(&*host, level, vpos) else {
+    let Some(mut own) = crate::bus::nbt_at(&*host, level, vpos) else {
         debug(&format!("monitor: use_part {id} {vpos:?}: no part nbt"));
         return None;
     };
@@ -253,9 +253,8 @@ pub(crate) fn use_part(
         let before = data.clone();
         let took = logic.use_with(held.as_ref().map_or("", |s| sid(s)), &mut data);
         if data != before {
-            let mut own = own.clone();
             own.insert(java(OWN), Tag::Compound(data));
-            crate::bus::set_nbt_at(host, level, vpos, own);
+            crate::bus::set_nbt_at(host, level, vpos, own.clone());
         }
         if took {
             return Some(InteractionResult::SuccessServer);

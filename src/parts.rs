@@ -831,14 +831,21 @@ fn import_filtered(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target:
 }
 
 /// The import pass of a logic's `import_steps` after the export run: the operations used. `Excess` steps share the run's
-/// `per` operations; a `Filter` step has `per` of its own.
+/// `per` operations; a `Filter` step runs only while `spent < per`, uses the inverted bus filter (so it imports
+/// everything not exported, or everything when the filter is empty), and has `per` operations of its own.
 fn import_after_export(host: &mut dyn ServerHost, run: &ExportRun, block: &str, fields: &Fields, filter: &BusFilter, per: i64) -> i64 {
     let Some(steps) = bus_logic(block).and_then(|l| l.import_steps(&*host, &crate::api::hosts::part_view(block, fields))) else { return 0 };
     let ExportRun { level, pos, target, face, .. } = *run;
     let (mut moved, mut spent) = (0, 0);
     for step in steps {
         moved += match step {
-            ImportStep::Filter => import_filtered(host, level, pos, target, face, filter, per),
+            ImportStep::Filter => {
+                if spent >= per {
+                    continue;
+                }
+                let excluded = BusFilter { inverted: !filter.inverted, ..filter.clone() };
+                import_filtered(host, level, pos, target, face, &excluded, per)
+            }
             ImportStep::Excess { key, keep } => {
                 let unit = export_unit(&key);
                 let cap = excess_want(target_stock(host, level, target, face, &key), keep, per - spent, unit);

@@ -118,7 +118,7 @@ checked in game.
 | Portable Workbench Card (`advanced_ae:portable_workbench_card`) | untested | Slice 5; no in-game run yet |
 | Pick Craft Card (`advanced_ae:pick_craft_card`) | untested | Slice 5; no in-game run yet. Targets the block's own item, not the cable-bus part aimed at |
 | ME Stock Export Bus (`advanced_ae:stock_export_bus_part`) | Same | Slice 6; in game: online on a cable, tops a chest up to its configured 64, refills it after items are taken out, opens its screen. Set Amount on middle click was not driven |
-| ME Import Export Bus (`advanced_ae:import_export_bus_part`) | untested | Slice 6; online and opens its screen in game, transfers not checked (the filter import pass takes back what the export pass placed, as upstream does). Exports its filter and imports the rest |
+| ME Import Export Bus (`advanced_ae:import_export_bus_part`) | untested | Slice 6; online and opens its screen in game, transfers await in-game re-check after the post-export filter-inversion fix. Exports its filter and imports everything excluded by it |
 | ME Advanced IO Bus (`advanced_ae:advanced_io_bus_part`) | untested | Slice 6; online and opens its screen in game, transfers, Regulate and speed not checked. Stock export, Regulate, 8 card slots, 8× speed |
 | ME Throughput Monitor (`advanced_ae:throughput_monitor`) | untested | Slice 6; in game it goes online, a held item configures it and it shows `+21/s` while items arrive; the other windows and negative rates were not checked. A storage monitor showing the stored item's rate per tick, second, minute or ten minutes |
 | Throughput Monitor Configurator (`advanced_ae:throughput_monitor_configurator`) | untested | Slice 6; not driven in game. Cycles the monitor's window |

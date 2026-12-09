@@ -62,8 +62,8 @@ pub(crate) trait CrafterSource: Sync {
     fn set_pattern(&self, host: &mut dyn ServerHost, pos: Pos, slot: usize, stack: Option<ItemStack>) -> bool;
     /// Flips the slot's enabled flag; false: refused.
     fn toggle(&self, host: &mut dyn ServerHost, pos: Pos, slot: usize) -> bool;
-    /// Opens the pattern configuration of the slot for the player; false: refused.
-    fn open_config(&self, host: &mut dyn ServerHost, player: u128, pos: Pos, slot: usize) -> bool;
+    /// Opens the pattern configuration of the slot for the player anchored at `anchor`; false: refused.
+    fn open_config(&self, host: &mut dyn ServerHost, player: u128, pos: Pos, slot: usize, anchor: Pos) -> bool;
 }
 
 static SOURCE: OnceLock<&'static dyn CrafterSource> = OnceLock::new();
@@ -582,7 +582,8 @@ pub(crate) fn player_logout(player: u128) {
 /// The pattern config's back button: opens the terminal the player left for it; false when it is gone or out of reach.
 pub(crate) fn reopen(host: &mut dyn ServerHost, player: u128) -> bool {
     let Some((dimension, node, anchor)) = with_returns(|r| r.remove(&player)) else { return false };
-    host.dimension() == dimension && is_terminal_at(&*host, node) && open(host, player, node, anchor)
+    let reachable = host.player(player).and_then(|p| p.entity().eye_position(&*host)).is_some_and(|eye| in_reach(eye, anchor));
+    host.dimension() == dimension && reachable && is_terminal_at(&*host, node) && open(host, player, node, anchor)
 }
 
 fn removes_session(window: Option<i32>, prev_window: Option<i32>, closed: i32) -> bool {
@@ -845,11 +846,9 @@ fn handle_command(host: &mut dyn ServerHost, player: u128, data: &[u8]) {
         }
         Command::Config { id, slot } => {
             if let Some(pos) = target(id) {
-                let anchor = with_sessions(|s| s.get(&player).map(|sess| sess.anchor));
-                if let Some(anchor) = anchor {
-                    with_returns(|r| r.insert(player, (dimension, node, anchor)));
-                }
-                if !source.open_config(host, player, pos, slot) {
+                let anchor = with_sessions(|s| s.get(&player).map(|sess| sess.anchor)).unwrap_or(pos);
+                with_returns(|r| r.insert(player, (dimension, node, anchor)));
+                if !source.open_config(host, player, pos, slot, anchor) {
                     with_returns(|r| r.remove(&player));
                 }
             }

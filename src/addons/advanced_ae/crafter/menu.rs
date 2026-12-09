@@ -6,6 +6,7 @@ use super::logic::{self, Saved};
 use super::screen::{Rows, encode_rows};
 use super::wire::{CRAFTER_MENU, NET_CRAFTER, NET_ROWS, PATTERN_CONFIG_MENU, PATTERN_SLOTS};
 use crate::addons::advanced_ae::wire::RELATIVE;
+use crate::api::Pos;
 use crate::api::menu::{PROTOCOL, rate_ok, register_server_tick};
 use mod_api::*;
 use std::collections::HashMap;
@@ -36,11 +37,17 @@ pub(crate) enum Back {
 }
 
 struct Session {
+    dimension: String,
+    anchor: Pos,
     crafter: CrafterRef,
     slot: usize,
     back: Back,
     window: Option<i32>,
     sent: String,
+}
+
+fn in_reach(eye: [f64; 3], pos: Pos) -> bool {
+    (0..3).map(|i| (eye[i] - f64::from(pos[i]) - 0.5).powi(2)).sum::<f64>() <= 64.0
 }
 
 static SESSIONS: Mutex<Option<HashMap<u128, Session>>> = Mutex::new(None);
@@ -114,7 +121,7 @@ impl MenuPart for Crafter {
         if (BTN_CONFIG..BTN_CONFIG + PATTERN_SLOTS as i32).contains(&id) {
             let slot = (id - BTN_CONFIG) as usize;
             if snap.items.get(slot).is_some_and(Option::is_some) {
-                open_pattern_config(host, player, &CrafterRef { pos, entity: handle }, slot, Back::Crafter);
+                open_pattern_config(host, player, &CrafterRef { pos, entity: handle }, slot, pos, Back::Crafter);
             }
             return;
         }
@@ -149,17 +156,18 @@ fn menu_key(host: &dyn Host, id: &str) -> Option<MenuKey> {
 }
 
 /// Opens slot `slot`'s pattern config for `player`; false when the slot holds no pattern or the menu would not open.
-pub(crate) fn open_pattern_config(host: &mut dyn ServerHost, player: u128, crafter: &CrafterRef, slot: usize, back: Back) -> bool {
+pub(crate) fn open_pattern_config(host: &mut dyn ServerHost, player: u128, crafter: &CrafterRef, slot: usize, anchor: Pos, back: Back) -> bool {
     let has_pattern = host::snapshot_of(&*host, crafter.entity).is_some_and(|s| s.items.get(slot).is_some_and(Option::is_some));
     let Some(key) = menu_key(&*host, PATTERN_CONFIG_MENU).filter(|_| has_pattern && slot < PATTERN_SLOTS) else { return false };
     let Some(p) = host.player(player) else { return false };
+    let dimension = host.dimension().to_owned();
     let mut request = ModMenuOpen::new(key, Text::translate("gui.advanced_ae.QuantumCrafterPatternConfig", Vec::new()));
     request.replace = MenuReplace::InPlace;
-    request.pos = Some(crafter.pos);
+    request.pos = Some(anchor);
     if !matches!(p.open_mod_menu(host, request), Ok(Some(_))) {
         return false;
     }
-    sessions().get_or_insert_with(HashMap::new).insert(player, Session { crafter: *crafter, slot, back, window: None, sent: String::new() });
+    sessions().get_or_insert_with(HashMap::new).insert(player, Session { dimension, anchor, crafter: *crafter, slot, back, window: None, sent: String::new() });
     true
 }
 
@@ -193,8 +201,14 @@ pub(crate) fn decode_edit(bytes: &[u8]) -> Option<Edit> {
 }
 
 fn apply_edit(host: &mut dyn ServerHost, player: u128, edit: &Edit) {
-    let Some(s) = sessions().as_ref().and_then(|m| m.get(&player)).map(|s| (s.crafter, s.slot)) else { return };
-    let (crafter, open_slot) = s;
+    let Some((dimension, crafter, open_slot)) =
+        sessions().as_ref().and_then(|m| m.get(&player)).map(|s| (s.dimension.clone(), s.crafter, s.slot))
+    else {
+        return;
+    };
+    if host.dimension() != dimension {
+        return;
+    }
     let slot = match edit {
         Edit::Keep { slot, .. } | Edit::Limit { slot, .. } => *slot,
     };
@@ -246,6 +260,18 @@ impl MenuPart for Config {
             go_back(event.subject.host(), player);
         }
     }
+
+    fn menu_still_valid(&self, _cx: &dyn LoopContext, event: &mut MenuStillValidEvent<'_>) {
+        event.valid = sessions().as_ref().and_then(|m| m.get(&event.player)).is_some_and(|s| in_reach(event.eye, s.anchor));
+    }
+
+    fn menu_removed(&self, _host: &mut dyn ServerHost, event: &mut MenuRemovedEvent<'_>) {
+        if let Some(map) = sessions().as_mut()
+            && map.get(&event.uuid).is_some_and(|s| s.window.is_none_or(|w| w == event.window))
+        {
+            map.remove(&event.uuid);
+        }
+    }
 }
 
 // ---- Payloads and the viewers' rows
@@ -274,26 +300,31 @@ fn take_inbox(player: u128) -> Vec<Vec<u8>> {
     mine.into_iter().map(|(_, b)| b).collect()
 }
 
-/// Called for every player each tick: their edits are applied, and an open config is sent its rows when they change.
+/// Called for every player each tick: their edits are applied while the config is open, and rows are sent on change.
 fn server_tick(host: &mut dyn ServerHost, player: u128) {
-    for bytes in take_inbox(player) {
+    let pending = take_inbox(player);
+    let Some((dimension, crafter, slot)) =
+        sessions().as_ref().and_then(|m| m.get(&player)).map(|s| (s.dimension.clone(), s.crafter, s.slot))
+    else {
+        return;
+    };
+    let menu = host.player(player).and_then(|p| p.container_menu(&*host));
+    let open = host.dimension() == dimension && menu.is_some_and(|m| m.kind(&*host).flatten().as_deref() == Some(PATTERN_CONFIG_MENU));
+    if !open {
+        if let Some(map) = sessions().as_mut() {
+            map.remove(&player);
+        }
+        return;
+    }
+    for bytes in pending {
         if let Some(edit) = decode_edit(&bytes).filter(|_| rate_ok(player)) {
             apply_edit(host, player, &edit);
         }
     }
-    let Some((crafter, slot)) = sessions().as_ref().and_then(|m| m.get(&player)).map(|s| (s.crafter, s.slot)) else { return };
-    let Some(menu) = host.player(player).and_then(|p| p.container_menu(&*host)) else { return };
-    let open = menu.kind(&*host).flatten().as_deref() == Some(PATTERN_CONFIG_MENU);
-    let window = menu.container_id(&*host);
+    let window = menu.and_then(|m| m.container_id(&*host));
     let text = host::snapshot_of(&*host, crafter.entity).and_then(|snap| rows_of(&*host, &snap, slot));
     let mut all = sessions();
     let Some(s) = all.as_mut().and_then(|m| m.get_mut(&player)) else { return };
-    if !open {
-        if s.window.is_some() {
-            all.as_mut().map(|m| m.remove(&player));
-        }
-        return;
-    }
     let Some(text) = text else {
         all.as_mut().map(|m| m.remove(&player));
         return;

@@ -284,7 +284,7 @@ impl Mod {
                 inputs: reach.clone(),
                 outputs: reach,
                 insert_rules: Vec::new(),
-                menu: Some(menu.to_owned()),
+                menu: Some(crate::api::hosts::menu_of(block).unwrap_or(menu).to_owned()),
             });
         }
         // Stage 5: a provider's nine patterns and nine return slots (machines and hoppers put into those from any

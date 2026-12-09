@@ -53,8 +53,8 @@ impl terminal::CrafterSource for Crafters {
         done
     }
 
-    fn open_config(&self, host: &mut dyn ServerHost, player: u128, pos: Pos, slot: usize) -> bool {
-        host::crafter_at(&*host, pos).is_some_and(|crafter| menu::open_pattern_config(host, player, &crafter, slot, menu::Back::Terminal(back_to_terminal)))
+    fn open_config(&self, host: &mut dyn ServerHost, player: u128, pos: Pos, slot: usize, anchor: Pos) -> bool {
+        host::crafter_at(&*host, pos).is_some_and(|crafter| menu::open_pattern_config(host, player, &crafter, slot, anchor, menu::Back::Terminal(back_to_terminal)))
     }
 }
 
