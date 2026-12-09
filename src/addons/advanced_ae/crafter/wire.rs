@@ -38,6 +38,8 @@ pub(crate) struct JobConfig {
 // Payloads (client to server): toggle(i), config(i), set_keep(i, input, amount), set_limit(i, amount),
 // terminal_click(crafter_id, slot, action), terminal_toggle(crafter_id, slot), terminal_config(crafter_id, slot).
 pub(crate) const NET_CRAFTER: &str = "advanced_ae:quantum_crafter";
+/// Server to client: the open pattern config's rows (`crafter::screen::encode_rows`).
+pub(crate) const NET_ROWS: &str = "advanced_ae:quantum_crafter_rows";
 
 // Throughput monitor.
 pub(crate) const MONITOR: &str = "advanced_ae:throughput_monitor";

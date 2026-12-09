@@ -1,17 +1,17 @@
 # AdvancedAE for Sunrise: parity with Java AdvancedAE 1.3.6-1.20.1
 
 Audited 2026-12-08 against AdvancedAE 1.3.6-1.20.1 (`forge/1.20.1` @ `3137d63403`, AE2 15.4.9, AE2AddonLib
-1.0.4), through Slices 1–5 (`aae1`–`aae5-ingame`).
+1.0.4), through Slices 1–6 (`aae1`–`aae6-integrate`; Slice 6 is not yet driven in game).
 
-**Parity: 52%** (82 of 159 rows are Same).
+**Parity: 50%** (82 of 164 rows are Same).
 
 | Status | Rows |
 |---|---:|
 | Same | 82 |
-| deliberate difference | 17 |
+| deliberate difference | 20 |
 | engine-blocked | 16 |
-| missing | 17 |
-| untested | 27 |
+| missing | 7 |
+| untested | 39 |
 
 Statuses: **Same** works as in Java, from code and a recorded in-game test. **deliberate difference** works, but
 differs from Java on purpose. **engine-blocked** needs something Sunrise doesn't offer yet. **missing** is not there.
@@ -68,7 +68,7 @@ checked in game.
 | Quantum Computer Accelerator (`advanced_ae:quantum_accelerator`) | Same | Slice 4; placed by hand, drawn, crafted, drops itself to an iron pickaxe, formed in a computer; common name and tooltip; adds its threads to the computer |
 | Quantum Computer Multi-Threader (`advanced_ae:quantum_multi_threader`) | Same | Slice 4; placed by hand, drawn, crafted, drops itself to an iron pickaxe, formed in a computer; epic name and tooltip; quadruples the co-processors |
 | Quantum Computer Structural Glass (`advanced_ae:quantum_structure`) | Same | Slice 4; placed by hand, drawn, crafted, drops itself to an iron pickaxe, formed in a computer; common name and tooltip; forms the shell and opens the CPU screen |
-| Quantum Crafter (`advanced_ae:quantum_crafter`) | missing | No slice yet |
+| Quantum Crafter (`advanced_ae:quantum_crafter`) | untested | Slice 6; no in-game run yet. Nine pattern slots, per-slot enable, keep and limit, speed and redstone cards, sides, AE buffer |
 
 ## Item
 
@@ -117,13 +117,17 @@ checked in game.
 | ME Recharging Card (`advanced_ae:recharging_card`) | untested | Slice 5; no in-game run yet |
 | Portable Workbench Card (`advanced_ae:portable_workbench_card`) | untested | Slice 5; no in-game run yet |
 | Pick Craft Card (`advanced_ae:pick_craft_card`) | untested | Slice 5; no in-game run yet. Targets the block's own item, not the cable-bus part aimed at |
-| ME Stock Export Bus (`advanced_ae:stock_export_bus_part`) | missing | No slice yet |
-| ME Import Export Bus (`advanced_ae:import_export_bus_part`) | missing | No slice yet |
-| ME Advanced IO Bus (`advanced_ae:advanced_io_bus_part`) | missing | No slice yet |
-| ME Throughput Monitor (`advanced_ae:throughput_monitor`) | missing | No slice yet |
-| Throughput Monitor Configurator (`advanced_ae:throughput_monitor_configurator`) | missing | No slice yet |
-| Quantum Crafter Terminal (`advanced_ae:quantum_crafter_terminal`) | missing | No slice yet |
+| ME Stock Export Bus (`advanced_ae:stock_export_bus_part`) | untested | Slice 6; no in-game run yet. 63 cells, per-cell stock amounts, Set Amount on middle click |
+| ME Import Export Bus (`advanced_ae:import_export_bus_part`) | untested | Slice 6; no in-game run yet. Exports its filter and imports the rest |
+| ME Advanced IO Bus (`advanced_ae:advanced_io_bus_part`) | untested | Slice 6; no in-game run yet. Stock export, Regulate, 8 card slots, 8× speed |
+| ME Throughput Monitor (`advanced_ae:throughput_monitor`) | untested | Slice 6; no in-game run yet. A storage monitor showing the stored item's rate per tick, second, minute or ten minutes |
+| Throughput Monitor Configurator (`advanced_ae:throughput_monitor_configurator`) | untested | Slice 6; no in-game run yet. Cycles the monitor's window |
+| Quantum Crafter Terminal (`advanced_ae:quantum_crafter_terminal`) | untested | Slice 6; no in-game run yet. Its `show_quantum_crafters` mode is kept in memory per dimension and node: it survives closing and reopening the menu, not a world reload |
 | Wireless Quantum Crafter Terminal (`advanced_ae:wireless_quantum_crafter_terminal`) | engine-blocked | Registered upstream only with AE2WTLib, which Sunrise doesn't have |
+| Crafter output slot limit | deliberate difference | Slice 6; 18 slots at the item's own max stack, not 1024 (D-3) |
+| Crafter memory card copy of patterns and sides | missing | No addon memory-card seam |
+| Throughput cache size config | deliberate difference | Slice 6; fixed at 80, Sunrise has no config screen for it |
+| Throughput tick cadence | deliberate difference | Slice 6; fixed at 20 ticks, not AE2's 20 to 100 slower; averages are time-weighted, so the values match |
 
 ## Fluid
 
@@ -192,11 +196,11 @@ checked in game.
 | `smalladvpatpro`, `smalladvpatpro2`, `smalladvpatpropart` (provider and part), `smallappupgrade`, `largeappupgrade` (upgrades), `advpartenc` (encoder) | Same | Slice 3; `smalladvpatpro`, `smalladvpatpro2`, `smalladvpatpropart`, `smallappupgrade`, `largeappupgrade` and `advpartenc` each ran in a crafter |
 | `advpatpro2`, `advpatpropart` (36-slot part) | engine-blocked | D-1: cable-bus parts are capped at 9 slots (`docs/addon-api.md` §6) |
 | `eaeadvpatpro` (ExtendedAE Pattern Provider → Advanced Extended Pattern Provider) | Same | Slice 3; ran in a crafter on `extendedae:ex_pattern_provider` |
-| `quantum_processor_print_eae` (ExtendedAE circuit cutter) | missing | Slice 2; ExtendedAE is ported in this fork, so this can ship once `extendedae:circuit_cutter` exists |
+| `quantum_processor_print_eae` (ExtendedAE circuit cutter) | untested | Slice 6; the recipe is in `data/advanced_ae/recipe/cutter`, no in-game run yet |
 | Quantum computer recipes | Same | Slice 4; all 8 ran in a crafter |
 | Quantum armor, base card and 23 upgrade card recipes; armor reset recipes | Same | Slice 5; all 28 crafted in a crafter, and a charged, carded, linked piece comes out of its reset recipe fresh |
 | `quantum_infused_dust_crushed` (Mekanism crushing) | engine-blocked | Mekanism is not ported here (workstream decision) |
-| Quantum crafter, terminals, buses, throughput monitor recipes | missing | No slice yet |
+| Quantum crafter, terminal, buses, throughput monitor and configurator recipes | untested | Slice 6; all 8 parse in the recipe test, none crafted in game yet |
 
 ## Pattern Provider and Encoder
 
@@ -217,7 +221,7 @@ checked in game.
 | Advanced Extended Pattern Provider part, `advpatpro2`, `advpatpropart` | engine-blocked | D-1: 36-slot cable-bus parts (see Item) |
 | Wrench on the advanced providers | engine-blocked | Same as the Reaction Chamber (F-2 of `eae1`) |
 | Lock reason widget on the provider screens | missing | Sunrise's AE2 provider screen has none |
-| Encoder hotkey | missing | Slice 3 ships the item only |
+| Encoder hotkey | untested | Slice 6; the Quantum Armor hotkey `advanced_ae.pattern_encoder_action` opens the first encoder in the inventory, then the off-hand; unbound by default, no in-game run yet |
 
 ## Quantum Computer
 
@@ -239,14 +243,15 @@ checked in game.
 | Config, number, filter and magnet screens: card install after 10 ticks, toggle, configure, uninstall | untested | Slice 5; hotkey N, install, a wrong-piece card staying out, toggle and uninstall pass in game; the number, filter and magnet screens were not driven |
 | Upgrade effects (movement, flight, magnet, auto feed and stock, combat, regeneration, recharging) and their AE costs | untested | Slice 5; see the card rows. Flight granted flight in the suite but not in three isolated probes, so it stays untested; Auto Feed, Auto Stock, Recharging, Swim, Drift, Evasion, Water Breathing and Lava Immunity were not confirmed |
 | Hotkeys: config screen, magnet, auto stock and night vision toggles, Portable Workbench, Pick-Craft | untested | Slice 5; only the config screen's N was driven |
-| Quantum armor 3D model (GeckoLib) | untested | Slice 5; GeckoLib is optional, and without it no Quantum model is added |
+| Quantum armor 3D model (GeckoLib) | untested | Slice 5; GeckoLib is optional; without it the vanilla model below is worn |
+| Quantum armor 3D model without GeckoLib (vanilla humanoid parts from the same geometry) | untested | Slice 6; no idle animation; the Strength Card shows the blades; no in-game run yet |
 | Worn model emissive glow mask | engine-blocked | No emissive layer in the GeckoLib port (D-3) |
 | Per-stack tint colour on the worn model and the style screen | deliberate difference | Fixed purple `0x7110A5`, no style screen (D-3) |
 | Flight up/down boost and drift input | deliberate difference | Read from the client's movement input, not a key packet (F-3) |
 | Pattern encoder in a Curios slot, and recharging items in Curios slots | engine-blocked | Curios is not on Sunrise |
 | Mekanism and AppliedFlux armor charging | engine-blocked | Neither is ported |
 | Fully charged armor variants in the creative tab | missing | Addons get no creative-tab contents hook |
-| Upgrade card hover text (what it does, which pieces take it) | missing | The cards have no item Part |
+| Upgrade card hover text (what it does, which pieces take it): base card and 23 cards | untested | Slice 6; one item Part gives every card its tooltip, no in-game run yet |
 
 ## Integration
 

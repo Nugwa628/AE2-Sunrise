@@ -546,6 +546,13 @@ impl TermSession {
 
 static TERM_SESSIONS: Mutex<Option<HashMap<u128, TermSession>>> = Mutex::new(None);
 static MODES: Mutex<Option<HashMap<(String, Pos), ShowMode>>> = Mutex::new(None);
+/// Where a player's open pattern config goes back to: the terminal's dimension, node and anchor.
+static RETURNS: Mutex<Option<HashMap<u128, (String, Pos, Pos)>>> = Mutex::new(None);
+
+fn with_returns<R>(f: impl FnOnce(&mut HashMap<u128, (String, Pos, Pos)>) -> R) -> R {
+    let mut g = RETURNS.lock().unwrap_or_else(|e| e.into_inner());
+    f(g.get_or_insert_with(HashMap::new))
+}
 
 fn with_sessions<R>(f: impl FnOnce(&mut HashMap<u128, TermSession>) -> R) -> R {
     let mut g = TERM_SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
@@ -564,10 +571,18 @@ fn mode_at(dimension: &str, node: Pos) -> ShowMode {
 pub(crate) fn forget_all() {
     *TERM_SESSIONS.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *MODES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *RETURNS.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 pub(crate) fn player_logout(player: u128) {
     with_sessions(|s| s.remove(&player));
+    with_returns(|r| r.remove(&player));
+}
+
+/// The pattern config's back button: opens the terminal the player left for it; false when it is gone or out of reach.
+pub(crate) fn reopen(host: &mut dyn ServerHost, player: u128) -> bool {
+    let Some((dimension, node, anchor)) = with_returns(|r| r.remove(&player)) else { return false };
+    host.dimension() == dimension && is_terminal_at(&*host, node) && open(host, player, node, anchor)
 }
 
 fn removes_session(window: Option<i32>, prev_window: Option<i32>, closed: i32) -> bool {
@@ -830,7 +845,13 @@ fn handle_command(host: &mut dyn ServerHost, player: u128, data: &[u8]) {
         }
         Command::Config { id, slot } => {
             if let Some(pos) = target(id) {
-                source.open_config(host, player, pos, slot);
+                let anchor = with_sessions(|s| s.get(&player).map(|sess| sess.anchor));
+                if let Some(anchor) = anchor {
+                    with_returns(|r| r.insert(player, (dimension, node, anchor)));
+                }
+                if !source.open_config(host, player, pos, slot) {
+                    with_returns(|r| r.remove(&player));
+                }
             }
         }
         Command::Click { id, slot, click } => {

@@ -1,6 +1,6 @@
 //! The Quantum Crafter's screen and pattern config screen over `advanced_ae:gui/{quantum_crafter,pattern_config}`; owns the client side of the crafter wire.
 
-use super::wire::{CRAFTER, CRAFTER_MENU, NET_CRAFTER, OUTPUT_SLOTS, PATTERN_CONFIG_MENU, PATTERN_SLOTS};
+use super::wire::{CRAFTER, CRAFTER_MENU, NET_CRAFTER, NET_ROWS, OUTPUT_SLOTS, PATTERN_CONFIG_MENU, PATTERN_SLOTS};
 use crate::addons::advanced_ae::wire::RELATIVE;
 use crate::api::AeKey;
 use crate::api::menu::{draw_key, fit_text, key_name, register_screen_input, register_screen_scroll, side_panel, translate};
@@ -10,9 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 // ---- The wire
-
-/// Server to client: the pattern config screen's rows.
-pub(crate) const NET_ROWS: &str = "advanced_ae:quantum_crafter_rows";
 
 /// Crafter menu data slots: enabled patterns, bit i for slot i.
 pub(crate) const D_ENABLED: usize = 0;

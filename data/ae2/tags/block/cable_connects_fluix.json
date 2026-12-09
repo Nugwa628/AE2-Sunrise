@@ -1014,6 +1014,7 @@
     "advanced_ae:quantum_accelerator",
     "advanced_ae:quantum_multi_threader",
     "advanced_ae:quantum_structure",
+    "advanced_ae:quantum_crafter",
     "extendedae:assembler_matrix_frame",
     "extendedae:assembler_matrix_wall",
     "extendedae:assembler_matrix_glass",
