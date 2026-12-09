@@ -3,12 +3,13 @@
 //!
 //! Mirrors: NeoForge's `PlayerTickEvent.Pre`, `ClientTickEvent.Post`, `MovementInputUpdateEvent`,
 //! `ItemAttributeModifierEvent`, `LivingEvent.LivingJumpEvent`, `LivingFallEvent`, `LivingIncomingDamageEvent`,
-//! `LivingDamageEvent.Pre`, `LivingBreatheEvent`, `PlayerEvent.BreakSpeed` and `EntityRenderersEvent.AddLayers`.
+//! `LivingDamageEvent.Pre`, `LivingBreatheEvent`, `PlayerEvent.BreakSpeed`, `EntityRenderersEvent.AddLayers` and
+//! `RegisterClientExtensionsEvent` (items).
 
 use mod_api::{
     ClientHost, HitHost, Host, HostSide, ItemAttributeModifierEvent, LivingBreatheEvent, LivingDamagePreEvent,
     LivingFallEvent, LivingIncomingDamageEvent, LivingJumpPowerEvent, LivingTravelEvent, LoopContext,
-    MovementInputUpdateEvent, PlayerBreakSpeedEvent, PlayerRef, RegisterEntityLayersEvent, ServerHost,
+    MovementInputUpdateEvent, PlayerBreakSpeedEvent, PlayerRef, RegisterClientItemExtensionsEvent, RegisterEntityLayersEvent, ServerHost,
 };
 use std::any::Any;
 use std::sync::RwLock;
@@ -30,6 +31,8 @@ pub trait PlayerHooks: Any + Send + Sync {
     fn breathe(&self, _host: &mut dyn ServerHost, _event: &mut LivingBreatheEvent) {}
     fn break_speed(&self, _host: &dyn Host, _event: &mut PlayerBreakSpeedEvent) {}
     fn entity_layers(&self, _event: &mut RegisterEntityLayersEvent<'_>) {}
+    /// Client, at resource load: attaches `ClientItemExtensions` providers (worn models, textures, tints) to items.
+    fn client_item_extensions(&self, _event: &mut RegisterClientItemExtensionsEvent<'_>) {}
 }
 
 static HOOKS: RwLock<Vec<&'static dyn PlayerHooks>> = RwLock::new(Vec::new());
@@ -123,6 +126,10 @@ pub(crate) fn dispatch_break_speed(host: &dyn Host, event: &mut PlayerBreakSpeed
 
 pub(crate) fn dispatch_entity_layers(event: &mut RegisterEntityLayersEvent<'_>) {
     dispatch(event, |h, e| h.entity_layers(e));
+}
+
+pub(crate) fn dispatch_client_item_extensions(event: &mut RegisterClientItemExtensionsEvent<'_>) {
+    dispatch(event, |h, e| h.client_item_extensions(e));
 }
 
 #[cfg(test)]

@@ -38,6 +38,7 @@ static MATRIX_RULES: Mutex<Vec<&'static dyn MatrixRule>> = Mutex::new(Vec::new()
 static CLUSTER_RULES: Mutex<Vec<&'static dyn ClusterRule>> = Mutex::new(Vec::new());
 static PATTERN_EXTS: Mutex<Vec<&'static dyn PatternExtension>> = Mutex::new(Vec::new());
 static BUS_LOGICS: Mutex<Vec<(&'static str, &'static dyn BusLogic)>> = Mutex::new(Vec::new());
+static MONITOR_LOGICS: Mutex<Vec<(&'static str, &'static dyn MonitorLogic)>> = Mutex::new(Vec::new());
 static CRAFTING_MACHINES: Mutex<Vec<(&'static str, &'static dyn CraftingMachine)>> = Mutex::new(Vec::new());
 static CRANK_TARGETS: Mutex<Vec<(&'static str, f64)>> = Mutex::new(Vec::new());
 static TERMINAL_MODES: Mutex<Vec<(&'static str, &'static dyn TerminalModes)>> = Mutex::new(Vec::new());
@@ -50,6 +51,8 @@ const TERMINAL_SETTINGS: [&str; 3] = ["craftingMode", "stonecuttingRecipe", "ite
 const AE2_IO_BUDGET: [i64; 6] = [256, 512, 1024, 2048, 2048, 2048];
 const AE2_IO_CARD_SLOTS: usize = 3;
 const AE2_DRIVE_SLOTS: usize = 10;
+const AE2_BUS_CARD_SLOTS: usize = 5;
+const MAX_CARD_SLOTS: usize = 8;
 
 const BUILTIN_CELLS: &[&str] = &[
     "ae2:item_storage_cell_1k",
@@ -102,6 +105,7 @@ impl HostKind {
             Self::IoPort { .. } => "ae2:io_port",
             Self::MolecularAssembler { .. } => "ae2:molecular_assembler",
             Self::CraftingTerminal => "ae2:crafting_terminal",
+            Self::StorageMonitor => "ae2:storage_monitor",
         }
     }
 
@@ -118,6 +122,7 @@ impl HostKind {
             Self::IoPort { .. } => "ae2:io_port",
             Self::MolecularAssembler { .. } => "ae2:molecular_assembler",
             Self::CraftingTerminal => "ae2:crafting_terminal",
+            Self::StorageMonitor => "ae2:storage_monitor",
         }
     }
 
@@ -132,6 +137,7 @@ impl HostKind {
                 | Self::LevelEmitter
                 | Self::FormationPlane
                 | Self::CraftingTerminal
+                | Self::StorageMonitor
         )
     }
 
@@ -156,7 +162,8 @@ impl HostKind {
             | Self::FormationPlane
             | Self::IoPort { .. }
             | Self::MolecularAssembler { .. }
-            | Self::CraftingTerminal => None,
+            | Self::CraftingTerminal
+            | Self::StorageMonitor => None,
         }
     }
 }
@@ -178,6 +185,15 @@ fn validate_host_spec(spec: &HostSpec) -> Result<(), ApiError> {
     }
     if spec.stack_multiplier == 0 || (spec.stack_multiplier != 1 && !matches!(spec.kind, HostKind::Interface { .. })) {
         return Err(ApiError::Invalid(format!("host {}: a stack multiplier is at least 1 and only for an interface block", spec.id)));
+    }
+    if let Some(n) = spec.card_slots {
+        let bus = matches!(spec.kind, HostKind::ImportBus | HostKind::ExportBus | HostKind::StorageBus | HostKind::FormationPlane);
+        if !bus || !(1..=MAX_CARD_SLOTS).contains(&n) {
+            return Err(ApiError::Invalid(format!("host {}: card slots are 1..={MAX_CARD_SLOTS} and only for a bus", spec.id)));
+        }
+        if n != AE2_BUS_CARD_SLOTS && spec.menu.is_none() {
+            return Err(ApiError::Invalid(format!("host {} with {n} card slots requires a custom menu", spec.id)));
+        }
     }
     match spec.kind {
         HostKind::PatternProviderPart { slots } | HostKind::InterfacePart { slots } => {
@@ -202,6 +218,11 @@ fn validate_host_spec(spec: &HostSpec) -> Result<(), ApiError> {
         | HostKind::LevelEmitter
         | HostKind::FormationPlane
         | HostKind::CraftingTerminal => {}
+        HostKind::StorageMonitor => {
+            if spec.menu.is_some() {
+                return Err(ApiError::Invalid(format!("storage monitor {} has no menu: AE2's use configures it", spec.id)));
+            }
+        }
         HostKind::TerminalPart => {
             if spec.menu.is_some() {
                 return Err(ApiError::Invalid(format!("terminal part {} opens its own menu through register_part_use", spec.id)));
@@ -365,6 +386,8 @@ pub enum HostKind {
     MolecularAssembler { threads: usize, speed: u32 },
     /// AE2's crafting terminal part (`ae2:crafting_terminal`), flat block and cable bus; takes `register_terminal_modes`.
     CraftingTerminal,
+    /// A storage monitor part (`ae2:storage_monitor`): AE2's configure, lock, amount and face drawing; no menu.
+    StorageMonitor,
 }
 
 /// An addon block or part item and what it is.
@@ -387,12 +410,14 @@ pub struct HostSpec {
     pub advanced: bool,
     /// What each storage slot of an interface block holds, times AE2's; 1 for AE2's. `Interface` only.
     pub stack_multiplier: u32,
+    /// A bus's upgrade slots (UpgradeablePart.getUpgradeSlots); None: AE2's 5. Bus kinds only.
+    pub card_slots: Option<usize>,
 }
 
 impl HostSpec {
     /// `id` as a `kind`, with AE2's menu (only valid with 9 slots), idle power and pace, and no extra cards.
     pub fn new(id: &'static str, kind: HostKind) -> Self {
-        Self { id, kind, menu: None, idle_power: None, speed: 1, extra_cards: &[], advanced: false, stack_multiplier: 1 }
+        Self { id, kind, menu: None, idle_power: None, speed: 1, extra_cards: &[], advanced: false, stack_multiplier: 1, card_slots: None }
     }
 
     /// Interface block only: each storage slot holds `m` times AE2's (an item's max stack, four buckets of fluid).
@@ -418,6 +443,11 @@ impl HostSpec {
 
     pub fn with_advanced_logic(self) -> Self {
         Self { advanced: true, ..self }
+    }
+
+    /// Bus kinds (import, export, storage, formation plane) only: the upgrade slot count, 1..=8 (AE2's buses have 5).
+    pub fn with_card_slots(self, n: usize) -> Self {
+        Self { card_slots: Some(n), ..self }
     }
 }
 
@@ -536,6 +566,22 @@ pub enum ExportStep {
     /// PartPreciseExportBus: whole multiples of `batch` only, one batch or with `many` as many as the run, network and
     /// target allow; with a Crafting Card, a batch that did not move is requested.
     Batch { key: AeKey, batch: i64, many: bool },
+    /// StockExportBusPart: moves up to `target` minus what the container in front holds of `key` (items, fluids and
+    /// registered key types), at most the run's operations. With a Crafting Card and nothing moved it requests that
+    /// deficit, capped by what the container takes; "craft only" only requests.
+    Stock { key: AeKey, target: i64 },
+}
+
+/// One step of the import pass that follows an export bus's run in the same tick, taken in order.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ImportStep {
+    /// AE2's import (ImportBusPart.doBusWork) through the part's config filter, Fuzzy and Inverter cards as AE2's,
+    /// with a fresh full budget of operations (AdvancedIOBusPart).
+    Filter,
+    /// Imports only `key` (fuzzy per the part's card), at most what the container in front holds of it above `keep`,
+    /// within the pass's remaining operations; what it moves is spent.
+    Excess { key: AeKey, keep: i64 },
 }
 
 /// A storage bus's compiled filter (IPartitionList and PreciseInventory), rebuilt from its settings each tick.
@@ -584,6 +630,11 @@ pub trait BusLogic: Send + Sync {
     fn export_steps(&self, _host: &dyn Host, _part: &PartView<'_>, _network: &[(AeKey, i64)]) -> Option<Vec<ExportStep>> {
         None
     }
+    /// Export bus: the import pass after the export run (ImportExportBusPart, AdvancedIOBusPart), its steps taken in
+    /// order within the run's operations; None: no import pass. `Excess` steps spend operations, a `Filter` step has its own.
+    fn import_steps(&self, _host: &dyn Host, _part: &PartView<'_>) -> Option<Vec<ImportStep>> {
+        None
+    }
     /// Level emitter: whether it emits, from what the network holds and whether it emitted last; None: AE2's level rule.
     fn emits(&self, _part: &PartView<'_>, _held: i64, _was_on: bool) -> Option<bool> {
         None
@@ -600,6 +651,57 @@ pub fn register_bus_logic(id: &'static str, logic: &'static dyn BusLogic) -> Res
         None => return Err(ApiError::Invalid(format!("{id} is not a registered host"))),
     }
     let mut logics = BUS_LOGICS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, existing)) = logics.iter().find(|(i, _)| *i == id) {
+        if std::ptr::addr_eq(*existing, logic) {
+            return Ok(());
+        }
+        return Err(ApiError::AlreadyRegistered(id.to_owned()));
+    }
+    logics.push((id, logic));
+    Ok(())
+}
+
+// ---- Storage monitors (API 1.7; docs/addon-api.md §15)
+
+/// A storage monitor's state as its tick sees it, read only.
+pub struct MonitorView<'a> {
+    /// The shown key; None when none is configured.
+    pub key: Option<&'a AeKey>,
+    /// What the network holds of it (0 when inactive or none shown).
+    pub amount: i64,
+    /// Whether the network can craft it.
+    pub craftable: bool,
+    /// Whether the monitor has its channel (AbstractMonitorPart.isActive).
+    pub active: bool,
+    /// The grid's tick count.
+    pub game_tick: u64,
+}
+
+/// What a registered `StorageMonitor` does beyond AE2's; every default is AE2's behaviour. The logic's own data is a
+/// compound the part saves and syncs to clients.
+pub trait MonitorLogic: Send + Sync {
+    /// Server, every 10 ticks after AE2's amount read, also while inactive; `own` is the part's addon data.
+    fn tick(&self, _view: &MonitorView<'_>, _own: &mut Compound) {}
+    /// Server: a use holding `held` (an item id, empty for an empty hand), before AE2's handling; true takes the use.
+    fn use_with(&self, _held: &str, _own: &mut Compound) -> bool {
+        false
+    }
+    /// Client: a second line under the amount and its ARGB colour; None draws AE2's face alone.
+    fn line(&self, _host: &dyn ClientHost, _own: &Compound) -> Option<(String, u32)> {
+        None
+    }
+}
+
+/// Gives a registered `StorageMonitor` host its logic. Refused for any other id or kind, and for a second, different
+/// logic; the same logic again is Ok.
+pub fn register_monitor_logic(id: &'static str, logic: &'static dyn MonitorLogic) -> Result<(), ApiError> {
+    let kind = HOSTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|h| h.id == id).map(|h| h.kind);
+    match kind {
+        Some(HostKind::StorageMonitor) => {}
+        Some(_) => return Err(ApiError::Invalid(format!("host {id} is not a storage monitor"))),
+        None => return Err(ApiError::Invalid(format!("{id} is not a registered host"))),
+    }
+    let mut logics = MONITOR_LOGICS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, existing)) = logics.iter().find(|(i, _)| *i == id) {
         if std::ptr::addr_eq(*existing, logic) {
             return Ok(());
@@ -1421,9 +1523,24 @@ pub(crate) fn input_face(provider: &str, definition: &AeKey, input: usize, key: 
         .map_or(default, |e| e.input_face(definition, input, key, default))
 }
 
+/// A bus's upgrade slots (UpgradeablePart.getUpgradeSlots): AE2's 5 unless its host spec says otherwise.
+pub(crate) fn card_slots(block: &str) -> usize {
+    HOSTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|h| h.id == block).and_then(|h| h.card_slots).unwrap_or(AE2_BUS_CARD_SLOTS)
+}
+
 /// A registered part's logic; None for AE2's own parts.
 pub(crate) fn bus_logic(block: &str) -> Option<&'static dyn BusLogic> {
     BUS_LOGICS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(i, _)| *i == block).map(|(_, l)| *l)
+}
+
+/// Whether `id` is a registered storage monitor part.
+pub(crate) fn is_storage_monitor(id: &str) -> bool {
+    HOSTS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|h| h.id == id && h.kind == HostKind::StorageMonitor)
+}
+
+/// A registered monitor's logic; None for AE2's own monitors and logic-less addon ones.
+pub(crate) fn monitor_logic(id: &str) -> Option<&'static dyn MonitorLogic> {
+    MONITOR_LOGICS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(i, _)| *i == id).map(|(_, l)| *l)
 }
 
 pub(crate) fn part_view<'a>(block: &'a str, fields: &'a crate::util::Fields) -> PartView<'a> {
@@ -2267,5 +2384,81 @@ mod tests {
         assert_eq!(config[0], None);
         assert_eq!(view.cards("ae2:capacity_card"), 0);
         assert_eq!(part_view("ae2:import_bus", &fields).config().len(), 1);
+    }
+
+    // ---- API 1.7 (docs/addon-api.md §15)
+
+    #[test]
+    fn card_slots_default_to_ae2s_and_validate() {
+        assert_eq!(card_slots("ae2:export_bus"), 5);
+        assert_eq!(card_slots("unreg:bus"), 5);
+        let bus = |id: &'static str, n: usize| HostSpec::new(id, HostKind::ExportBus).with_menu("thost:cards_menu").with_card_slots(n);
+        assert_eq!(bus("thost:cards8", 8).card_slots, Some(8));
+        assert!(record_host(bus("thost:cards8", 8)).is_ok());
+        assert_eq!(card_slots("thost:cards8"), 8);
+        assert!(record_host(bus("thost:cards6", 6)).is_ok());
+        assert_eq!(card_slots("thost:cards6"), 6);
+        for n in [0, 9, 100] {
+            assert!(matches!(record_host(bus("thost:cards_bad", n)), Err(ApiError::Invalid(_))), "{n}");
+        }
+        assert!(matches!(record_host(HostSpec::new("thost:cards_noui", HostKind::ExportBus).with_card_slots(6)), Err(ApiError::Invalid(_))));
+        assert!(record_host(HostSpec::new("thost:cards_ae2s", HostKind::ImportBus).with_card_slots(5)).is_ok());
+        for kind in [HostKind::LevelEmitter, HostKind::CraftingTerminal, HostKind::StorageMonitor, HostKind::Drive { slots: 10 }] {
+            let spec = HostSpec::new("thost:cards_kind", kind).with_menu("thost:cards_menu").with_card_slots(6);
+            assert!(matches!(record_host(spec), Err(ApiError::Invalid(_))), "{kind:?}");
+        }
+        assert_eq!(HostSpec::new("thost:plain", HostKind::ExportBus).card_slots, None);
+    }
+
+    #[test]
+    fn export_steps_compare_and_unregistered_blocks_have_no_logic() {
+        let key = AeKey::item("a:b", "", 0, 0);
+        assert_eq!(ExportStep::Stock { key: key.clone(), target: 3 }.clone(), ExportStep::Stock { key: key.clone(), target: 3 });
+        assert_ne!(ExportStep::Stock { key: key.clone(), target: 3 }, ExportStep::Key(key.clone()));
+        assert_eq!(ImportStep::Excess { key: key.clone(), keep: 1 }.clone(), ImportStep::Excess { key, keep: 1 });
+        assert_ne!(ImportStep::Filter, ImportStep::Excess { key: AeKey::item("a:b", "", 0, 0), keep: 0 });
+        assert!(bus_logic("thost:never_registered_bus").is_none());
+        assert!(bus_logic("ae2:export_bus").is_none());
+    }
+
+    struct Silent(#[allow(dead_code)] u8);
+    impl MonitorLogic for Silent {}
+    struct Counting(#[allow(dead_code)] u8);
+    static SILENT: Silent = Silent(0);
+    static COUNTING: Counting = Counting(1);
+    impl MonitorLogic for Counting {
+        fn use_with(&self, held: &str, own: &mut Compound) -> bool {
+            own.insert(crate::util::java("n"), mod_api::Tag::Long(1));
+            held == "thost:configurator"
+        }
+    }
+
+    #[test]
+    fn monitor_logic_registers_for_monitors_only() {
+        assert!(!is_storage_monitor("ae2:storage_monitor"));
+        assert!(monitor_logic("thost:never_registered_monitor").is_none());
+        assert!(matches!(register_monitor_logic("thost:never_registered_monitor", &SILENT), Err(ApiError::Invalid(_))));
+        record_host(HostSpec::new("thost:monitor", HostKind::StorageMonitor)).expect("record monitor");
+        assert!(is_storage_monitor("thost:monitor"));
+        assert_eq!(base_of("thost:monitor"), "ae2:storage_monitor");
+        assert_eq!(host_slots("thost:monitor"), None);
+        assert!(monitor_logic("thost:monitor").is_none());
+        assert_eq!(register_monitor_logic("thost:monitor", &SILENT), Ok(()));
+        assert_eq!(register_monitor_logic("thost:monitor", &SILENT), Ok(()));
+        assert_eq!(register_monitor_logic("thost:monitor", &COUNTING), Err(ApiError::AlreadyRegistered("thost:monitor".to_owned())));
+        assert!(monitor_logic("thost:monitor").is_some());
+        record_host(HostSpec::new("thost:monitor_bus", HostKind::ExportBus)).expect("record bus");
+        assert!(matches!(register_monitor_logic("thost:monitor_bus", &SILENT), Err(ApiError::Invalid(_))));
+        assert!(matches!(record_host(HostSpec::new("thost:monitor_menu", HostKind::StorageMonitor).with_menu("thost:m")), Err(ApiError::Invalid(_))));
+    }
+
+    #[test]
+    fn monitor_logic_defaults_leave_ae2s_monitor_alone() {
+        let mut own = Compound::new();
+        assert!(!Silent(0).use_with("minecraft:stick", &mut own));
+        Silent(0).tick(&MonitorView { key: None, amount: 0, craftable: false, active: false, game_tick: 0 }, &mut own);
+        assert!(own.is_empty());
+        assert!(Counting(1).use_with("thost:configurator", &mut own));
+        assert!(!Counting(1).use_with("", &mut own));
     }
 }

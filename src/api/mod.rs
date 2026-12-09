@@ -204,7 +204,7 @@ pub type Pos = [i32; 3];
 
 /// The addon API's version: major, minor. A minor bump only adds; a major bump may change or remove. An addon
 /// checks it with `api_version()` when it needs something added in a later minor.
-pub const API_VERSION: (u16, u16) = (1, 6);
+pub const API_VERSION: (u16, u16) = (1, 7);
 
 /// `API_VERSION`, as a function an optional dependency can call through `mod_api::if_installed!`.
 pub fn api_version() -> (u16, u16) {

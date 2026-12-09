@@ -19,7 +19,7 @@
 //! and within 8 blocks, rate limited (`storage::viewer_for_button`, `rate_ok`); a level typed on the client is checked
 //! and clamped on the server.
 
-use crate::api::hosts::{base_of, bus_logic, ExportStep, KeyRule};
+use crate::api::hosts::{base_of, bus_logic, ExportStep, ImportStep, KeyRule};
 use crate::cells::*;
 use crate::core::{Actionable, AeKey, FuzzyMode, KeyCounter, KeyType};
 use crate::storage::{self, Scope};
@@ -104,8 +104,8 @@ pub(crate) fn has_screen(block: &str) -> bool {
 /// The content menu type of a part's container (`data/ae2/sunrise/menu/*.json`) and its slots.
 pub(crate) fn menu_of(block: &str) -> Option<(&'static str, usize)> {
     Some(match kind(block)? {
-        Kind::Import | Kind::Export => ("ae2:io_bus", 5),
-        Kind::StorageBus => ("ae2:storage_bus", 5),
+        Kind::Import | Kind::Export => ("ae2:io_bus", crate::api::hosts::card_slots(block)),
+        Kind::StorageBus => ("ae2:storage_bus", crate::api::hosts::card_slots(block)),
         Kind::Interface => (crate::api::hosts::menu_of(block).unwrap_or("ae2:interface"), crate::api::hosts::interface_slots(block) + 1),
         Kind::LevelEmitter => ("ae2:level_emitter", 2),
         Kind::EnergyEmitter => ("ae2:energy_level_emitter", 1),
@@ -117,7 +117,7 @@ pub(crate) fn menu_of(block: &str) -> Option<(&'static str, usize)> {
 /// Where a part's upgrade cards start in its container, and how many slots.
 pub(crate) fn upgrade_slots(block: &str) -> (usize, usize) {
     match kind(block) {
-        Some(Kind::Import | Kind::Export | Kind::StorageBus) => (0, 5),
+        Some(Kind::Import | Kind::Export | Kind::StorageBus) => (0, crate::api::hosts::card_slots(block)),
         Some(Kind::Interface) => (crate::api::hosts::interface_slots(block), 1),
         Some(Kind::LevelEmitter) => (1, 1),
         Some(Kind::Workbench) => (1, 4),
@@ -573,9 +573,7 @@ fn io_bus(host: &mut dyn ServerHost, level: LevelRef, dim: &'static str, pos: Po
     let per = crate::api::hosts::bus_per_run(block, [1i64, 8, 32, 64, 96][cards(block, fields, "ae2:speed_card").min(4)]);
     let scope = Scope::Grid(pos);
     let moved = if import {
-        import_items(host, level, pos, target, face, &filter, per)
-            + import_fluids(host, level, pos, target, face, &filter, per)
-            + import_registered(host, level, pos, target, face, &filter, per)
+        import_filtered(host, level, pos, target, face, &filter, per)
     } else {
         let turn = nbt_i64(&fields.nbt, "turn");
         set_nbt_i64(&mut fields.nbt, "turn", turn + 1);
@@ -612,9 +610,10 @@ fn io_bus(host: &mut dyn ServerHost, level: LevelRef, dim: &'static str, pos: Po
             moved += match step {
                 ExportStep::Key(key) => export_key(host, &run, key, per - moved),
                 ExportStep::Batch { key, batch, many } => export_batch(host, &run, &key, batch, many, per - moved),
+                ExportStep::Stock { key, target } => export_stock(host, &run, &key, target, per - moved),
             };
         }
-        moved
+        moved + import_after_export(host, &run, block, fields, &filter, per)
     };
     if moved > 0 {
         let faster = rate.saturating_sub(2).max(fastest);
@@ -726,6 +725,64 @@ fn export_batch(host: &mut dyn ServerHost, run: &ExportRun, key: &AeKey, batch: 
     if went > 0 { (went / unit).max(1) } else { 0 }
 }
 
+/// What a stock step moves: the deficit under `goal` while `held` is in the container, within `ops` operations of `unit`.
+fn stock_want(goal: i64, held: i64, ops: i64, unit: i64) -> i64 {
+    (goal - held).max(0).min(ops.saturating_mul(unit))
+}
+
+/// What an excess step takes: the part of `held` above `keep`, within `ops` operations of `unit`.
+fn excess_want(held: i64, keep: i64, ops: i64, unit: i64) -> i64 {
+    (held - keep.max(0)).max(0).min(ops.saturating_mul(unit))
+}
+
+/// How much of `key` the container in front holds (items, fluids and registered key types read as their own).
+fn target_stock(host: &mut dyn ServerHost, level: LevelRef, target: Pos, face: Direction, key: &AeKey) -> i64 {
+    if key.key_type() == KeyType::Fluids {
+        let Some(h) = level.capability(host, &FLUIDS, target, Some(face)) else { return 0 };
+        let mut held = 0;
+        for i in 0..h.size(host) {
+            let Some(res) = h.resource(host, i) else { continue };
+            if fluid_id(&*host, &res).as_deref() == Some(key.id()) {
+                held += i64::from(h.amount(host, i));
+            }
+        }
+        held
+    } else if key.key_type().index() >= 2 {
+        crate::api::keys::list_at(host, level, target, face).into_iter().filter(|(k, _)| k == key).map(|(_, n)| n).sum()
+    } else {
+        let Some(h) = level.capability(host, &ITEMS, target, Some(face)) else { return 0 };
+        let mut held = 0;
+        for i in 0..h.size(host) {
+            let Some(res) = h.resource(host, i) else { continue };
+            if key_of(&*host, res.as_stack()) == *key {
+                held += i64::from(h.amount(host, i));
+            }
+        }
+        held
+    }
+}
+
+/// StockExportBusPart: moves `key` up to `goal` of it in the container in front (with a Crafting Card and nothing moved,
+/// asks for the deficit the container takes), within `ops` operations: the operations used.
+fn export_stock(host: &mut dyn ServerHost, run: &ExportRun, key: &AeKey, goal: i64, ops: i64) -> i64 {
+    let ExportRun { level, dim, pos, target, face, .. } = *run;
+    let unit = export_unit(key);
+    let want = stock_want(goal, target_stock(host, level, target, face, key), ops, unit);
+    if want <= 0 {
+        return 0;
+    }
+    let allowed = if run.craft_only { crate::craft_cards::credit(dim, pos, key).min(want) } else { want };
+    let went = if allowed <= 0 { 0 } else { export_amount(host, run, key, allowed) };
+    if run.craft_only {
+        crate::craft_cards::spend(dim, pos, key, went);
+    }
+    if went == 0 && run.crafting {
+        let ask = want.min(export_room(host, level, target, face, key, want));
+        crate::craft_cards::export_bus(host, level, pos, target, face, key, ask, run.craft_only);
+    }
+    (went + unit - 1) / unit
+}
+
 /// How much of `key` the container in front takes (up to `want`), nothing moved.
 fn export_room(host: &mut dyn ServerHost, level: LevelRef, target: Pos, face: Direction, key: &AeKey, want: i64) -> i64 {
     if key.key_type() == KeyType::Fluids {
@@ -766,8 +823,48 @@ pub(crate) fn import_buses(dim: &'static str) -> Vec<(Pos, Pos, u64, i64, u32, u
     })
 }
 
-/// Items out of the container in front into the network: how many.
-fn import_items(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64) -> i64 {
+/// AE2's import of what `filter` lets through (ImportBusPart.doBusWork), `per` operations of each kind: the operations used.
+fn import_filtered(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64) -> i64 {
+    import_items(host, level, pos, target, face, filter, per, i64::MAX)
+        + import_fluids(host, level, pos, target, face, filter, per, i64::MAX)
+        + import_registered(host, level, pos, target, face, filter, per, i64::MAX)
+}
+
+/// The import pass of a logic's `import_steps` after the export run: the operations used. `Excess` steps share the run's
+/// `per` operations; a `Filter` step has `per` of its own.
+fn import_after_export(host: &mut dyn ServerHost, run: &ExportRun, block: &str, fields: &Fields, filter: &BusFilter, per: i64) -> i64 {
+    let Some(steps) = bus_logic(block).and_then(|l| l.import_steps(&*host, &crate::api::hosts::part_view(block, fields))) else { return 0 };
+    let ExportRun { level, pos, target, face, .. } = *run;
+    let (mut moved, mut spent) = (0, 0);
+    for step in steps {
+        moved += match step {
+            ImportStep::Filter => import_filtered(host, level, pos, target, face, filter, per),
+            ImportStep::Excess { key, keep } => {
+                let unit = export_unit(&key);
+                let cap = excess_want(target_stock(host, level, target, face, &key), keep, per - spent, unit);
+                if cap <= 0 {
+                    continue;
+                }
+                let one = BusFilter { keys: vec![key.clone()], fuzzy: filter.fuzzy, mode: filter.mode, ..BusFilter::default() };
+                let used = if key.key_type() == KeyType::Fluids {
+                    import_fluids(host, level, pos, target, face, &one, per - spent, cap)
+                } else if key.key_type().index() >= 2 {
+                    import_registered(host, level, pos, target, face, &one, per - spent, cap)
+                } else {
+                    import_items(host, level, pos, target, face, &one, per - spent, cap)
+                };
+                spent += used;
+                used
+            }
+        };
+    }
+    moved
+}
+
+/// Items out of the container in front into the network, at most `cap` of them: how many.
+#[allow(clippy::too_many_arguments)]
+fn import_items(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64, cap: i64) -> i64 {
+    let per = per.min(cap);
     let Some(h) = level.capability(host, &ITEMS, target, Some(face)) else {
         debug(&format!("import {pos:?}: no ITEMS at {target:?} {face:?}"));
         return 0;
@@ -810,12 +907,13 @@ fn import_items(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Po
     moved
 }
 
-/// Fluids out of the tanks in front: a bucket for each item a run may move. In items moved (a bucket each).
-fn import_fluids(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64) -> i64 {
+/// Fluids out of the tanks in front, at most `cap` mB: a bucket for each item a run may move. In items moved (a bucket each).
+#[allow(clippy::too_many_arguments)]
+fn import_fluids(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64, cap: i64) -> i64 {
     let Some(h) = level.capability(host, &FLUIDS, target, Some(face)) else { return 0 };
     let scope = Scope::Grid(pos);
     let mut moved_mb = 0i64;
-    let most = per * 1000;
+    let most = (per * 1000).min(cap);
     for i in 0..h.size(host) {
         if moved_mb >= most {
             break;
@@ -852,18 +950,19 @@ fn import_fluids(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: P
     (moved_mb + 999) / 1000
 }
 
-fn import_registered(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64) -> i64 {
+#[allow(clippy::too_many_arguments)]
+fn import_registered(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, target: Pos, face: Direction, filter: &BusFilter, per: i64, cap: i64) -> i64 {
     let scope = Scope::Grid(pos);
-    let mut moved = 0i64;
+    let (mut moved, mut taken) = (0i64, 0i64);
     for (key, held) in crate::api::keys::list_at(host, level, target, face) {
-        if moved >= per {
+        if moved >= per || taken >= cap {
             break;
         }
         if held <= 0 || !filter.allows(&key) {
             continue;
         }
         let unit = key.key_type().amount_per_operation().max(1);
-        let want = ((per - moved) * unit).min(held);
+        let want = ((per - moved) * unit).min(held).min(cap - taken);
         let avail = crate::api::keys::extract_at(host, level, target, face, &key, want, Actionable::Simulate);
         if avail <= 0 {
             continue;
@@ -883,6 +982,7 @@ fn import_registered(host: &mut dyn ServerHost, level: LevelRef, pos: Pos, targe
             crate::planes::hold(host.dimension(), pos, key, back.saturating_sub(put));
         }
         moved += (stored + unit - 1) / unit;
+        taken += stored;
     }
     moved
 }
@@ -3132,6 +3232,41 @@ mod bus_logic_tests {
         assert!(!ruled.prefers(&stick()));
         let inverted = BusFilter { inverted: true, ..ruled };
         assert!(inverted.allows(&stick()));
+    }
+
+    #[test]
+    fn a_stock_step_moves_the_deficit_within_the_run() {
+        assert_eq!(stock_want(64, 64, 8, 1), 0);
+        assert_eq!(stock_want(64, 100, 8, 1), 0);
+        assert_eq!(stock_want(64, 54, 8, 1), 8);
+        assert_eq!(stock_want(64, 54, 64, 1), 10);
+        assert_eq!(stock_want(64, 0, 0, 1), 0);
+        assert_eq!(stock_want(5000, 1000, 2, 1000), 2000);
+        assert_eq!(stock_want(i64::MAX, 0, i64::MAX, 1000), i64::MAX);
+    }
+
+    #[test]
+    fn an_excess_step_never_takes_the_container_below_keep() {
+        assert_eq!(excess_want(64, 64, 8, 1), 0);
+        assert_eq!(excess_want(10, 64, 8, 1), 0);
+        assert_eq!(excess_want(80, 64, 8, 1), 8);
+        assert_eq!(excess_want(70, 64, 64, 1), 6);
+        assert_eq!(excess_want(70, -5, 64, 1), 64);
+        assert_eq!(excess_want(3000, 1000, 1, 1000), 1000);
+    }
+
+    #[test]
+    fn card_slots_follow_the_host_spec() {
+        use crate::api::hosts::{record_host, HostKind, HostSpec};
+        assert_eq!(upgrade_slots("ae2:export_bus"), (0, 5));
+        assert_eq!(menu_of("ae2:import_bus"), Some(("ae2:io_bus", 5)));
+        record_host(HostSpec::new("tparts:eight_slot_bus", HostKind::ExportBus).with_menu("tparts:eight_slot_bus").with_card_slots(8)).unwrap();
+        assert_eq!(upgrade_slots("tparts:eight_slot_bus"), (0, 8));
+        assert_eq!(menu_of("tparts:eight_slot_bus"), Some(("ae2:io_bus", 8)));
+        record_host(HostSpec::new("tparts:six_slot_storage", HostKind::StorageBus).with_menu("tparts:six_slot_storage").with_card_slots(6)).unwrap();
+        assert_eq!(upgrade_slots("tparts:six_slot_storage"), (0, 6));
+        let fields = Fields::default();
+        assert_eq!(config_cells("tparts:eight_slot_bus", &fields), (9, 1));
     }
 
     #[test]
