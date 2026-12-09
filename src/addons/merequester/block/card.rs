@@ -2,7 +2,7 @@
 //! request slots on the card, use pastes them without any crafting link.
 
 use crate::addons::merequester::REQUESTER_BLOCK;
-use crate::addons::merequester::block::{export_memory_card, import_memory_card, mutate_state, snapshot};
+use crate::addons::merequester::block::{apply_memory_card, export_memory_card, snapshot};
 use crate::addons::merequester::ui;
 use mod_api::*;
 
@@ -90,11 +90,10 @@ impl ItemPart for RequesterCard {
             notify(host, player, "chat.ae2.InvalidMachine");
             return Some(InteractionResult::SuccessServer);
         }
-        if mutate_state(&dim, pos, |state| {
-            import_memory_card(state, &saved);
-        }) {
-            ui::sync_viewers(host, &dim, pos);
+        if !apply_memory_card(host, &dim, pos, &saved) {
+            return None;
         }
+        ui::sync_viewers(host, &dim, pos);
         notify(host, player, "chat.ae2.LoadedSettings");
         Some(InteractionResult::SuccessServer)
     }

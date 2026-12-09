@@ -247,6 +247,23 @@ pub(crate) fn import_memory_card(state: &mut RequesterState, data: &Compound) ->
     true
 }
 
+pub(crate) fn apply_memory_card(host: &mut dyn ServerHost, dimension: &str, pos: Pos, data: &Compound) -> bool {
+    let mut previous = {
+        let mut map = STATES.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(entry) = map.get_mut(&(dimension.to_owned(), pos)) else {
+            return false;
+        };
+        let old = entry.state.clone();
+        if !import_memory_card(&mut entry.state, data) {
+            return false;
+        }
+        entry.dirty = true;
+        old
+    };
+    logic::cancel_all_links(host, &mut previous);
+    true
+}
+
 fn load_from_nbt(dim: &str, pos: Pos, nbt: &Compound) -> RequesterState {
     let count = config().requests;
     let mut state = RequesterState::new(count);
