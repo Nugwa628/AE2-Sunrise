@@ -217,6 +217,57 @@ pub fn pattern_cells(host: &dyn Host, stack: &ItemStack) -> Option<PatternCells>
     cells_from(&fields.nbt)
 }
 
+/// One input slot of a decoded pattern (IPatternDetails.IInput).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PatternInputView {
+    /// What may go in, the encoded key first, each with the amount one craft takes (`getPossibleInputs`).
+    pub possible: Vec<(AeKey, i64)>,
+    /// How many times that amount one craft takes (`getMultiplier`).
+    pub multiplier: i64,
+    /// What the slot leaves behind: (input, what remains) pairs (`getRemainingKey`), a milk bucket's bucket.
+    pub remainders: Vec<(AeKey, AeKey)>,
+    /// Whether the other possible keys may stand in for the first (a crafting pattern with substitutions on).
+    pub substitute: bool,
+}
+
+/// A decoded pattern item (IPatternDetails).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PatternView {
+    /// The encoded pattern item (`getDefinition`).
+    pub definition: AeKey,
+    /// Whether it is an AE2 crafting table pattern (`ae2:crafting_pattern`).
+    pub crafting: bool,
+    pub inputs: Vec<PatternInputView>,
+    /// What one craft makes, the primary output first.
+    pub outputs: Vec<(AeKey, i64)>,
+}
+
+/// PatternDetailsHelper.decodePattern of AE2's four patterns or a registered extension's; None for any other item or a
+/// pattern with no inputs or outputs.
+pub fn decode_pattern(host: &dyn Host, stack: &ItemStack) -> Option<PatternView> {
+    let _ = crate::cells::ids(host);
+    let pattern = crate::autocraft::decode(host, stack)?;
+    Some(view_of(&pattern, crate::cells::sid(stack) == "ae2:crafting_pattern"))
+}
+
+fn view_of(pattern: &crate::crafting::Pattern, crafting: bool) -> PatternView {
+    PatternView {
+        definition: pattern.definition.clone(),
+        crafting,
+        inputs: pattern
+            .inputs
+            .iter()
+            .map(|i| PatternInputView {
+                possible: i.possible.iter().map(|p| (p.what.clone(), p.amount)).collect(),
+                multiplier: i.multiplier,
+                remainders: i.remainders.clone(),
+                substitute: i.substitute,
+            })
+            .collect(),
+        outputs: pattern.outputs.iter().map(|o| (o.what.clone(), o.amount)).collect(),
+    }
+}
+
 /// PatternDetailsHelper.encode*Pattern; None when the cells make no pattern or don't fit the mode.
 pub fn encode_pattern(host: &dyn Host, level: LevelRef, cells: &PatternCells) -> Option<ItemStack> {
     let _ = crate::cells::ids(host);
@@ -337,6 +388,33 @@ mod tests {
         assert!(encoder_nbt(&cells(PatternMode::Crafting, 9, 1, &[], &[(0, "minecraft:stick", 1)])).is_none());
         assert!(encoder_nbt(&cells(PatternMode::Processing, 81, 27, &[(0, "minecraft:stick", 0)], &[])).is_none());
         assert_eq!(cells_from(&Compound::new()), None);
+    }
+
+    #[test]
+    fn a_decoded_pattern_keeps_substitutions_and_remainders() {
+        let cake = AeKey::item("minecraft:cake", "", 0, 0);
+        let milk = AeKey::item("minecraft:milk_bucket", "", 0, 0);
+        let bucket = AeKey::item("minecraft:bucket", "", 0, 0);
+        let planks = AeKey::item("minecraft:oak_planks", "", 0, 0);
+        let birch = AeKey::item("minecraft:birch_planks", "", 0, 0);
+        let mut milk_input = crate::crafting::PatternInput::of(milk.clone(), 1);
+        milk_input.remainders.push((milk.clone(), bucket.clone()));
+        let mut planks_input = crate::crafting::PatternInput::of(planks.clone(), 1);
+        planks_input.possible.push(crate::core::GenericStack { what: birch.clone(), amount: 1 });
+        planks_input.substitute = true;
+        let pattern = crate::crafting::Pattern {
+            definition: AeKey::item("ae2:crafting_pattern", "", 0, 0),
+            inputs: vec![milk_input, planks_input],
+            outputs: vec![crate::core::GenericStack { what: cake.clone(), amount: 1 }],
+        };
+        let view = view_of(&pattern, true);
+        assert!(view.crafting);
+        assert_eq!(view.outputs, vec![(cake, 1)]);
+        assert_eq!(view.inputs[0].remainders, vec![(milk.clone(), bucket)]);
+        assert_eq!(view.inputs[0].possible, vec![(milk, 1)]);
+        assert!(!view.inputs[0].substitute && view.inputs[0].multiplier == 1);
+        assert_eq!(view.inputs[1].possible, vec![(planks, 1), (birch, 1)]);
+        assert!(view.inputs[1].substitute);
     }
 
     #[test]

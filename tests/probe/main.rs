@@ -186,7 +186,7 @@ static PROBE_PATTERN_EXT: ProbePatternExtension = ProbePatternExtension;
 #[test]
 fn probe_shared_api_surface() {
     assert_eq!(api::api_version(), api::API_VERSION);
-    assert_eq!(api::API_VERSION, (1, 6));
+    assert_eq!(api::API_VERSION, (1, 7));
 
     let ext = ExternalNode::cable(true, 0b111111);
     assert!(ext.dense);
@@ -396,4 +396,49 @@ fn probe_armor_seams() {
     let _pi: fn(&mut dyn Registrar, &'static str, f64, f64) = storage::register_powered_item;
     let _ip: fn(&ItemStack) -> f64 = storage::item_power;
     let _sp: fn(&mut ItemStack, f64) = storage::set_item_power;
+}
+
+#[test]
+fn probe_aae6_seams() {
+    use mod_api::{ClientHost, Compound};
+    struct ProbeBus;
+    impl hosts::BusLogic for ProbeBus {
+        fn export_steps(&self, _: &dyn Host, _: &hosts::PartView<'_>, _: &[(AeKey, i64)]) -> Option<Vec<hosts::ExportStep>> {
+            Some(vec![hosts::ExportStep::Stock { key: AeKey::item("probe:stick", "", 0, 0), target: 64 }])
+        }
+        fn import_steps(&self, _: &dyn Host, _: &hosts::PartView<'_>) -> Option<Vec<hosts::ImportStep>> {
+            Some(vec![hosts::ImportStep::Excess { key: AeKey::item("probe:stick", "", 0, 0), keep: 64 }, hosts::ImportStep::Filter])
+        }
+    }
+    struct ProbeMonitor;
+    impl hosts::MonitorLogic for ProbeMonitor {
+        fn tick(&self, view: &hosts::MonitorView<'_>, own: &mut Compound) {
+            let _ = (view.key, view.amount, view.craftable, view.active, view.game_tick, own);
+        }
+        fn use_with(&self, held: &str, _own: &mut Compound) -> bool {
+            held == "probe:configurator"
+        }
+        fn line(&self, _host: &dyn ClientHost, _own: &Compound) -> Option<(String, u32)> {
+            Some(("+1/s".to_owned(), 0xFF55_FF55))
+        }
+    }
+    static BUS: ProbeBus = ProbeBus;
+    static MONITOR: ProbeMonitor = ProbeMonitor;
+
+    assert_eq!(HostSpec::new("probe:io", HostKind::ExportBus).card_slots, None);
+    assert_eq!(HostSpec::new("probe:io", HostKind::ExportBus).with_card_slots(8).card_slots, Some(8));
+    assert_eq!(HostSpec::new("probe:monitor", HostKind::StorageMonitor).kind, HostKind::StorageMonitor);
+    assert_eq!(hosts::register_monitor_logic("probe:unregistered_monitor", &MONITOR), Err(ApiError::Invalid("probe:unregistered_monitor is not a registered host".to_owned())));
+    assert_eq!(hosts::register_bus_logic("probe:unregistered_bus", &BUS), Err(ApiError::Invalid("probe:unregistered_bus is not a registered host".to_owned())));
+
+    let _rm: fn(&'static str, &'static dyn hosts::MonitorLogic) -> Result<(), ApiError> = hosts::register_monitor_logic;
+    let _dp: fn(&dyn Host, &ItemStack) -> Option<crafting::PatternView> = crafting::decode_pattern;
+    let input = crafting::PatternInputView { possible: vec![], multiplier: 1, remainders: vec![], substitute: false };
+    assert_eq!(input.multiplier, 1);
+
+    struct Listener;
+    impl player::PlayerHooks for Listener {
+        fn client_item_extensions(&self, _event: &mut mod_api::RegisterClientItemExtensionsEvent<'_>) {}
+    }
+    player::register_player_hooks(&Listener);
 }

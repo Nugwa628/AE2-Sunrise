@@ -756,7 +756,7 @@ pub(crate) fn run_device(host: &mut dyn ServerHost, pos: Pos, block: &str, field
         { let _s = crate::perf::sub("comparator::tick"); crate::comparator::tick(host, pos, block, fields); }
         // [blocks] Gap-list item 8: monitors.
         if crate::monitors::is_monitor(block) {
-            { let _s = crate::perf::sub("monitors::tick"); crate::monitors::tick(host, pos, fields); }
+            { let _s = crate::perf::sub("monitors::tick"); crate::monitors::tick(host, pos, block, fields); }
         }
         if crate::links::is_toggle(block) {
             { let _s = crate::perf::sub("links::toggle_tick"); crate::links::toggle_tick(host, pos, block); }

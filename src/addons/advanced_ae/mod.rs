@@ -3,8 +3,11 @@
 use mod_api::{Registrar, RegistrationContext};
 
 pub(crate) mod armor;
+pub(crate) mod bus;
+pub(crate) mod crafter;
 pub(crate) mod encoder;
 pub(crate) mod fluid;
+pub(crate) mod monitor;
 pub(crate) mod pattern;
 pub(crate) mod provider;
 pub(crate) mod quantum;
