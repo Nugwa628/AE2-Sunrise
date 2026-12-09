@@ -590,3 +590,43 @@ no grid links, the crafting terminal's 16 slots and AE2's screen, AE2's wireless
   stubs that answer AE2's value in `net::{report_link, remove_link, link_up}`, `bus::{take_part, put_part}`,
   `wireless::register_item_host` and `screens::{client_terminal_mode, client_terminal_choices}`; `eae3d-core-net`,
   `-bus`, `-wireless`, `-terminal` and `-iface` fill them in.
+
+## 15. Amendment aae6 (API 1.7)
+
+Additions for AdvancedAE's buses, Throughput Monitor, Quantum Crafter and vanilla worn model
+(`docs/addons/advanced_ae/slices/aae6.md` §2). `API_VERSION` is `(1, 7)`. With nothing registered AE2 behaves as
+before: the export run keeps its step list, no part is a registered monitor, a bus has AE2's five upgrade slots and no
+item extension is attached.
+
+| Seam | Item | Java |
+|---|---|---|
+| `hosts` | `ExportStep::Stock { key, target }` | `appeng.parts.automation.ExportBusPart.doBusWork`, `StockExportBusPart.getCurrentStock` of AdvancedAE |
+| `hosts` | `ImportStep`, `BusLogic::import_steps` | `appeng.parts.automation.ImportBusPart.doBusWork`, `ImportExportBusPart`, `AdvancedIOBusPart` of AdvancedAE |
+| `hosts` | `HostSpec::with_card_slots` | `appeng.api.parts.UpgradeablePart` (`getUpgradeSlots`), `appeng.api.upgrades.IUpgradeInventory` |
+| `hosts` | `HostKind::StorageMonitor`, `MonitorView`, `MonitorLogic`, `register_monitor_logic` | `appeng.parts.reporting.StorageMonitorPart`, `AbstractMonitorPart` (`onPartActivate`, `renderDynamic`) |
+| `crafting` | `PatternView`, `PatternInputView`, `decode_pattern` | `appeng.api.crafting.PatternDetailsHelper.decodePattern`, `IPatternDetails`, `IInput` |
+| `player` | `PlayerHooks::client_item_extensions` | NeoForge `RegisterClientExtensionsEvent` (`IClientItemExtensions`) |
+
+- `ExportStep::Stock { key, target }` moves up to `target` minus what the container in front holds of `key` (item,
+  fluid and registered readers), within the run's operations. With a Crafting Card and nothing moved it asks for that
+  deficit, capped by what the container takes; "craft only" only asks. A stock at or over `target` moves nothing.
+- `BusLogic::import_steps` (export bus hosts) answers the import pass that follows the export run in the same tick; `None`
+  is no pass. Steps run in order. `Excess { key, keep }` imports only `key` (fuzzy per the part's Fuzzy Card), at most
+  what the container holds above `keep`, and spends the pass's operations (the run's, by speed). `Filter` runs only if
+  operations remain (`spent < per`), imports through the inverted part config (everything excluded by the export filter,
+  or everything when the config is empty), and uses a fresh full budget, as AdvancedIOBusPart does. Both passes count
+  toward the part's tick rate.
+- `HostSpec::with_card_slots(n)` is for buses (import, export, storage, formation plane) only, `n` in `1..=8`; other
+  than AE2's 5 it needs a custom menu. The slots are 0..n of the part's menu, with the slot rules and `PartView::cards`
+  as AE2's. Cards beyond a part's `extra_cards` limits stay refused.
+- `HostKind::StorageMonitor` takes no menu: a use configures and locks as `ae2:storage_monitor`, it draws the item and the
+  amount, and it is hosted on a cable bus. `MonitorLogic` is registered per id (the same logic again is Ok, another is
+  refused). Its `own` compound is saved in the part's data and synced to clients. `tick` runs every 10 ticks after AE2's
+  amount read, also while inactive. `use_with` runs for a main-hand use of an active monitor before AE2's handling and
+  before the sneak lock (`held` is empty for an empty hand); true takes the use. `line` is a client second line under
+  the amount: with one, the item and amount are drawn 0.05 higher.
+- `decode_pattern` answers AE2's four patterns and registered extensions' items; `crafting` is true for
+  `ae2:crafting_pattern`. Inputs keep their possible keys (the encoded one first), multiplier, remainders and the
+  substitution flag, unlike `hosts::pattern_lists`.
+- `client_item_extensions` is called at resource load on the client with the registrar; listeners run in registration
+  order. An addon registers its `ClientItemExtensions` there, as AE2 does for nothing itself.

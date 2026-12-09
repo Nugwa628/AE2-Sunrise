@@ -3,8 +3,11 @@
 use mod_api::{Registrar, RegistrationContext};
 
 pub(crate) mod armor;
+pub(crate) mod bus;
+pub(crate) mod crafter;
 pub(crate) mod encoder;
 pub(crate) mod fluid;
+pub(crate) mod monitor;
 pub(crate) mod pattern;
 pub(crate) mod provider;
 pub(crate) mod quantum;
@@ -174,10 +177,12 @@ pub(crate) fn register(r: &mut dyn Registrar, cx: &RegistrationContext) {
     register_slice3(r, cx);
     register_slice4(r, cx);
     register_slice5(r, cx);
+    register_slice6(r, cx);
 }
 
 pub(crate) fn forget_all() {
     armor::forget_all();
+    crafter::forget_all();
     encoder::forget_all();
     reaction::forget_all();
     recipes::forget_all();
@@ -185,6 +190,8 @@ pub(crate) fn forget_all() {
 
 pub(crate) fn client_forget() {
     armor::client_forget();
+    bus::client_forget();
+    crafter::client_forget();
     encoder::client_forget();
     ui::client_forget();
 }
@@ -192,6 +199,7 @@ pub(crate) fn client_forget() {
 pub(crate) fn player_logout(player: u128) {
     armor::effects::player_logout(player);
     armor::hotkeys::player_logout(player);
+    crafter::player_logout(player);
 }
 
 fn register_slice1(r: &mut dyn Registrar, cx: &RegistrationContext) {
@@ -217,6 +225,12 @@ fn register_slice4(r: &mut dyn Registrar, cx: &RegistrationContext) {
 
 fn register_slice5(r: &mut dyn Registrar, cx: &RegistrationContext) {
     armor::register(r, cx);
+}
+
+fn register_slice6(r: &mut dyn Registrar, cx: &RegistrationContext) {
+    crafter::register(r, cx);
+    bus::register(r);
+    monitor::register(r, cx);
 }
 
 #[cfg(test)]

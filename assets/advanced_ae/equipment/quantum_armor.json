@@ -1,0 +1,26 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "advanced_ae:quantum_armor"
+      },
+      {
+        "texture": "advanced_ae:quantum_armor_tint",
+        "dyeable": {
+          "color_when_undyed": 7409829
+        }
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "advanced_ae:quantum_armor"
+      },
+      {
+        "texture": "advanced_ae:quantum_armor_tint",
+        "dyeable": {
+          "color_when_undyed": 7409829
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "ae2:import_bus",
+    "L": "ae2:logic_processor",
+    "E": "ae2:export_bus"
+  },
+  "pattern": [
+    "ILE"
+  ],
+  "result": {
+    "id": "advanced_ae:import_export_bus_part"
+  },
+  "show_notification": true
+}

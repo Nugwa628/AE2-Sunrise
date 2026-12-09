@@ -14,10 +14,21 @@ use crate::cells::{key_from_string, key_of, key_to_string, sid};
 use crate::core::{AeKey, AmountFormat, KeyType};
 use crate::storage::Scope;
 use crate::util::*;
+use crate::api::hosts::MonitorView;
 use mod_api::*;
 
 pub(crate) fn is_monitor(id: &str) -> bool {
-    matches!(id, "ae2:storage_monitor" | "ae2:conversion_monitor")
+    matches!(id, "ae2:storage_monitor" | "ae2:conversion_monitor") || crate::api::hosts::is_storage_monitor(id)
+}
+
+/// The addon data of a monitor with a logic (`MonitorLogic`): a compound in the part's nbt, synced as `x`.
+const OWN: &str = "x";
+
+fn own_data(nbt: &Compound) -> Compound {
+    match nbt.get(&java(OWN)) {
+        Some(Tag::Compound(c)) => c.clone(),
+        _ => Compound::new(),
+    }
 }
 
 pub(crate) fn nbt_str(nbt: &Compound, key: &str) -> String {
@@ -84,10 +95,11 @@ pub(crate) fn conversion_use(
     }
 }
 
-/// The part's tick: the network's amount of its item (every ten ticks), for the screen.
-pub(crate) fn tick(host: &mut dyn ServerHost, pos: Pos, fields: &mut Fields) {
+/// The part's tick: the network's amount of its item (every ten ticks), for the screen, then its logic's tick.
+pub(crate) fn tick(host: &mut dyn ServerHost, pos: Pos, block: &str, fields: &mut Fields) {
     let dim = host.dimension();
-    if crate::net::with_net(dim, |n| n.tick) % 10 != 0 {
+    let game_tick = crate::net::with_net(dim, |n| n.tick);
+    if game_tick % 10 != 0 {
         return;
     }
     let key = key_from_string(&nbt_str(&fields.nbt, "item"));
@@ -109,9 +121,17 @@ pub(crate) fn tick(host: &mut dyn ServerHost, pos: Pos, fields: &mut Fields) {
     if (nbt_i64(&fields.nbt, "craft") != 0) != craft {
         set_nbt_i64(&mut fields.nbt, "craft", i64::from(craft));
     }
+    if let Some(logic) = crate::api::hosts::monitor_logic(block) {
+        let before = own_data(&fields.nbt);
+        let mut own = before.clone();
+        logic.tick(&MonitorView { key: key.as_ref(), amount, craftable: craft, active, game_tick }, &mut own);
+        if own != before {
+            fields.nbt.insert(java(OWN), Tag::Compound(own));
+        }
+    }
 }
 
-/// For the cell's update tag: what each monitor's screen shows (`m<side>`: item, amount, craft, locked).
+/// For the cell's update tag: what each monitor's screen shows (`m<side>`: item, amount, craft, locked, and a logic's `x`).
 pub(crate) fn update_tag(part: &Compound) -> Option<Compound> {
     let Some(Tag::Compound(own)) = part.get(&java("nbt")) else {
         return None;
@@ -120,6 +140,9 @@ pub(crate) fn update_tag(part: &Compound) -> Option<Compound> {
     out.insert(java("item"), Tag::String(java(&nbt_str(own, "item"))));
     for k in ["amount", "craft", "locked"] {
         out.insert(java(k), Tag::Long(nbt_i64(own, k)));
+    }
+    if let Some(Tag::Compound(x)) = own.get(&java(OWN)) {
+        out.insert(java(OWN), Tag::Compound(x.clone()));
     }
     Some(out)
 }
@@ -216,7 +239,7 @@ pub(crate) fn use_part(
         debug(&format!("monitor: use_part {id} {vpos:?}: off hand, pass"));
         return Some(InteractionResult::Pass);
     }
-    let Some(own) = crate::bus::nbt_at(&*host, level, vpos) else {
+    let Some(mut own) = crate::bus::nbt_at(&*host, level, vpos) else {
         debug(&format!("monitor: use_part {id} {vpos:?}: no part nbt"));
         return None;
     };
@@ -225,6 +248,18 @@ pub(crate) fn use_part(
     let held = click.stack.filter(|s| s.count() > 0).cloned();
     let player = click.player;
     let sneak = sneaking(&*host, player);
+    if let Some(logic) = crate::api::hosts::monitor_logic(id) {
+        let mut data = own_data(&own);
+        let before = data.clone();
+        let took = logic.use_with(held.as_ref().map_or("", |s| sid(s)), &mut data);
+        if data != before {
+            own.insert(java(OWN), Tag::Compound(data));
+            crate::bus::set_nbt_at(host, level, vpos, own.clone());
+        }
+        if took {
+            return Some(InteractionResult::SuccessServer);
+        }
+    }
     debug(&format!(
         "monitor: use_part {id} {vpos:?}: locked {locked} shown {:?} held {:?} hand {:?} sneaking {sneak}",
         nbt_str(&own, "item"),
@@ -425,8 +460,10 @@ pub(crate) fn submit(
             );
         }
         if active && let Some(key) = key_from_string(&nbt_str(m, "item")) {
+            // A logic's second line (`MonitorLogic::line`) lifts the item and the amount.
+            let extra = crate::api::hosts::monitor_logic(id).and_then(|l| l.line(host, &own_data(m)));
             draw.push();
-            draw.translate([0.0, 0.05, 0.5]);
+            draw.translate([0.0, if extra.is_some() { 0.1 } else { 0.05 }, 0.5]);
             // The amount.
             let text = amount_text(&key, nbt_i64(m, "amount"), nbt_i64(m, "craft") != 0);
             let t = Text::literal(text);
@@ -436,6 +473,15 @@ pub(crate) fn submit(
             let w = draw.text_width(&t);
             let _ = draw.text(&t, [-w / 2.0, 0.0], 0x000000, true, None);
             draw.pop();
+            if let Some((line, argb)) = extra {
+                let t = Text::literal(line);
+                draw.push();
+                draw.translate([0.0, -0.46, 0.01]);
+                draw.scale([1.0 / 124.0, -1.0 / 124.0, 1.0 / 124.0]);
+                let w = draw.text_width(&t);
+                let _ = draw.text(&t, [-w / 2.0, 0.0], argb, true, None);
+                draw.pop();
+            }
             // The item (AEKeyRendering.drawOnBlockFace).
             draw.translate([0.0, 0.0, 0.005]);
             if key.key_type() == KeyType::Fluids {

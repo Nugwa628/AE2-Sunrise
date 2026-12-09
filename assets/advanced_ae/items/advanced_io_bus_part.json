@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "advanced_ae:block/part/advanced_io_bus_part_item"
+  }
+}

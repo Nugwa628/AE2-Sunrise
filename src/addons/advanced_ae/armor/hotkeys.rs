@@ -3,7 +3,7 @@
 use super::menu::{self, card_on, toggle_card};
 use super::screen;
 use super::wire::{self, CARDS, HOTKEYS, HotkeyAction, NET_ARMOR, PIECES};
-use crate::addons::advanced_ae as ids;
+use crate::addons::advanced_ae::{self as ids, encoder};
 use crate::api::AeKey;
 use crate::api::menu::{PROTOCOL, open_craft_amount, open_item_cell_workbench, rate_ok, register_server_tick};
 use crate::api::player::{PlayerHooks, register_player_hooks};
@@ -230,6 +230,7 @@ fn run(host: &mut dyn ServerHost, player: u128, action: HotkeyAction, target: Op
         HotkeyAction::ToggleNightVision => toggle(host, player, card_index(ids::NIGHT_VISION_CARD)),
         HotkeyAction::Workbench => workbench(host, player),
         HotkeyAction::PickCraft => pick_craft(host, player, target),
+        HotkeyAction::OpenEncoder => encoder::open_first(host, player),
     }
 }
 
@@ -277,7 +278,7 @@ mod tests {
     #[test]
     fn malformed_actions_are_refused() {
         assert_eq!(decode_action(&[]), None);
-        assert_eq!(decode_action(&[6]), None);
+        assert_eq!(decode_action(&[7]), None);
         assert_eq!(decode_action(&[255]), None);
         assert_eq!(decode_action(&[0, 1, 2]), None);
         let mut other = encode_action(HotkeyAction::PickCraft, Some([1, 2, 3]));
@@ -315,6 +316,18 @@ mod tests {
             assert!(CARDS[card_index(id)].pieces.contains(&PIECES[HEAD].1), "{id}");
         }
         assert!(CARDS[card_index(ids::PICK_CRAFT_CARD)].pieces.contains(&PIECES[CHEST].1));
+    }
+
+    #[test]
+    fn open_encoder_is_byte_six_unbound_and_carries_no_target() {
+        assert_eq!(HotkeyAction::OpenEncoder as u8, 6);
+        assert_eq!(HotkeyAction::ALL[6], HotkeyAction::OpenEncoder);
+        assert_eq!(encode_action(HotkeyAction::OpenEncoder, None), [6]);
+        assert_eq!(decode_action(&[6]), Some((HotkeyAction::OpenEncoder, None)));
+        assert_eq!(decode_action(&encode_action(HotkeyAction::OpenEncoder, Some([1, 2, 3]))), None);
+        assert_eq!(HOTKEYS[6], ("pattern_encoder_action", "key.keyboard.unknown"));
+        let lang: mod_api::serde_json::Value = mod_api::serde_json::from_str(include_str!("../../../../assets/advanced_ae/lang/en_us.json")).unwrap();
+        assert_eq!(lang["key.advanced_ae.pattern_encoder_action"], "Open Advanced Pattern Encoder");
     }
 
     #[test]

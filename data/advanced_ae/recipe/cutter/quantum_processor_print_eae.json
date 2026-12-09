@@ -1,0 +1,15 @@
+{
+  "type": "extendedae:circuit_cutter",
+  "item_input": {
+    "ingredient": "advanced_ae:quantum_alloy_block",
+    "amount": 1
+  },
+  "fluid_input": {
+    "fluid": "minecraft:water",
+    "amount": 100
+  },
+  "output": {
+    "item": "advanced_ae:printed_quantum_processor",
+    "count": 9
+  }
+}
