@@ -2,19 +2,21 @@
 
 Audited 2026-12-09 against ExtendedAE 1.20-1.4.22-forge (`1.20.1-forge` @ `35d6c10`), on the current source for Sunrise Dev 2026-12-02 (`814d486`).
 
-**Parity: 58%** (54 of 93 rows are Same).
+**Parity: 65%** (60 of 93 rows are Same).
 
 | Status | Rows |
 |---|---:|
-| Same | 54 |
+| Same | 60 |
 | deliberate difference | 17 |
 | engine-blocked | 6 |
 | missing | 6 |
-| untested | 10 |
+| untested | 4 |
 
 Statuses: **Same** works as in Java, from code and a recorded in-game test. **deliberate difference** works, but differs from Java on purpose. **engine-blocked** needs something Sunrise doesn't offer yet. **missing** is not there. **untested** is ported but has no recorded in-game test, or changed since its last one.
 
 Parity counts only Same rows, so untested rows count against it. A row leaves untested only on in-game evidence; `cargo test` and `cargo build` alone don't count.
+
+Evidence: the parity sweep (eae-parity-sweep, `tests/addons/extendedae/ingame.sh`, world `AE2TestEAESweep`) ran `RESULT pass=729 fail=9 skip=7`; its 33 checks all passed: every recipe in the rows below crafted the right item in a real crafting table, the two infinity cells carried their record and hover name, the extended provider's blocking, lock, show and priority controls wrote its saved state, and the creative tab "Extended AE2" listed the blocks. The 9 fails are older checks (the Slice 2 `me_count` one after `kit_relaunch`, and Slice 3c matrix-craft timing and CPU-busy checks run while other builds shared the machine); the sweep changed only the test script and this file.
 
 Evidence: Slices 3d and 3e (`eae3d-ingame`, `tests/addons/extendedae/ingame.sh`, world `AE2TestEAE3D`): their sections ran 181 passed, 0 failed, 3 skipped, within a whole-suite `RESULT pass=318 fail=2 skip=4`. The 2 fails are Slice 2 checks: the `me_count` one below, and the fresh 1k cell's drive look, which passed in the run before on the same mod source. Slice 2 (`tests/addons/extendedae/ingame.sh`, world `AE2TestEAE2`) ran `RESULT pass=138 fail=1 skip=2` (all Slice 2 features passed including flat `ex_pattern_access_part`, AE2 36-slot access terminal F-5 fix, and all 4 upgrade items; the 1 fail was `me_count` returning 0 right after `kit_relaunch` while drive sprite & record persisted). Slice 1 (`tests/addons/extendedae/ingame.sh`) passed in-game (`RESULT pass=67 fail=0 skip=3` on Sunrise Dev `814d486`). Rows verified in those runs are `Same`; unexercised rows remain `untested`. Block and item rows are matched id by id against the jar.
 
@@ -93,7 +95,7 @@ Every row uses exactly one of the five statuses above. Notes for deliberate diff
 | Feature | Status | Notes |
 |---|---|---|
 | Infinity cell drive sprite (`extendedae:block/drive/infinity_cell`) | Same | Slice 2 — drive look string and a pixel check of the drive front (`eae2-ingame` 130/7/2) |
-| Infinity cell recipes `water_cell` / `cobblestone_cell` and the "ME Infinity Water Cell" hover name | untested | Slice 2; `sunrise-ctl` has no crafting or hover-name command |
+| Infinity cell recipes `water_cell` / `cobblestone_cell` and the "ME Infinity Water Cell" hover name | Same | Parity sweep: both recipes craft in a real crafting table with the `~minecraft:water` and `minecraft:cobblestone` records, a 4k component makes nothing, and the game's own item-replace line names the stacks "ME Infinity Water Cell" and "ME Infinity Cobblestone Cell" |
 | Infinity cell in the cell workbench; creative tab stacks per record | missing | F-7, F-8: only the default (water) cell is in the creative tab |
 | Extended terminal: 36-slot provider as four rows, scroll, slot pick-up and put-back | Same | Slice 2 — slots 20 and 35 drawn and clicked in-game (`eae2-ingame` 130/7/2) |
 | Extended terminal: output and input searches (matches green, others dimmed), right-click clears | Same | Slice 2 — `oak`, `log`, `birch`, `zzz` and cleared boxes checked by pixel (`eae2-ingame` 130/7/2) |
@@ -101,7 +103,7 @@ Every row uses exactly one of the five statuses above. Notes for deliberate diff
 | Extended terminal: display mode and terminal style toolbar buttons | untested | Slice 2 |
 | Extended terminal as a flat block (`extendedae:ex_pattern_access_part` placed on a block) | Same | Slice 2 — flat block joins the grid and opens the 209-wide extended terminal screen (`eae2-ingame` 138/1/2) |
 | AE2's access terminal shows all 36 slots of a provider (F-5 fix) | Same | Slice 2 — AE2's `ae2:pattern_access_terminal` opens, draws slots 20 & 35, and clicks slot 35 pick-up/put-back (`eae2-ingame` 138/1/2) |
-| Upgrade item recipes (`epa`, `epa_upgrade`, `epp_upgrade`, `ei_upgrade`, `ebus_upgrade`) | untested | Slice 2 |
+| Upgrade item recipes (`epa`, `epa_upgrade`, `epp_upgrade`, `ei_upgrade`, `ebus_upgrade`) | Same | Parity sweep: each crafts its item in a real crafting table; the three shapeless ones also craft with their ingredients scattered |
 
 ## Pattern Provider
 
@@ -109,9 +111,9 @@ Every row uses exactly one of the five statuses above. Notes for deliberate diff
 |---|---|---|
 | 36 pattern slots in a 4×9 grid, all scanned for autocrafting | Same | Slice 1 — slots 20 & 35 verified in-game (`eae1-ingame`) |
 | 9 return slots, filled by machines and hoppers from any side | Same | Slice 1 — return slot 36 drain verified in-game (`eae1-ingame`) |
-| Blocking mode, lock mode, show-in-access-terminal and priority, as AE2's provider | untested | Slice 1 |
+| Blocking mode, lock mode, show-in-access-terminal and priority, as AE2's provider | untested | Parity sweep: the toolbar buttons and the priority tab write the saved state in-game (blocking on and off, lock stepping 1 to 4 and back to 0, show off and on, priority 42 typed), but what blocking and the lock modes do to a craft job, and the hidden provider leaving the terminal, were not driven |
 | Push direction turned with a wrench (`push_direction` blockstate) | engine-blocked | `src/wrench.rs:437` handles only `ae2:` ids (finding F-2) |
-| Recipe `epp`: pattern provider + 2 capacity cards + engineering processor | untested | Slice 1 |
+| Recipe `epp`: pattern provider + 2 capacity cards + engineering processor | Same | Parity sweep: crafts `extendedae:ex_pattern_provider` in a real crafting table |
 
 ## Interface
 
@@ -121,7 +123,7 @@ Every row uses exactly one of the five statuses above. Notes for deliberate diff
 | Two pages of 18 cells, with next and previous page buttons | deliberate difference | Slice 1. Upstream saves the page on the block entity (`IPage`); Sunrise keeps it per screen on the client, so it is not saved |
 | Set stock amount per config cell; fuzzy card; crafting card | untested | Slice 1 (implemented & unit-tested; not yet exercised in-game) |
 | All 36 storage slots reachable by adjacent pipes and hoppers | Same | Slice 1 — hopper pull from slot 35 verified in-game (`eae1-ingame`) |
-| Recipe `ei`: interface + 2 capacity cards + logic processor | untested | Slice 1 |
+| Recipe `ei`: interface + 2 capacity cards + logic processor | Same | Parity sweep: crafts `extendedae:ex_interface` in a real crafting table; a calculation processor in its place makes nothing |
 
 ## Import / Export Bus
 
@@ -131,7 +133,7 @@ Every row uses exactly one of the five statuses above. Notes for deliberate diff
 | Configurable multiplier (`exBusMultiplier`, 2..=128) | missing | No ExtendedAE config file in slice 1; fixed at the default of 8 |
 | 8 upgrade card slots | engine-blocked | Sunrise's I/O bus menu has 5 slots and no seam changes it (`parts::upgrade_slots`) |
 | Own screen title ("ME Extended Import/Export Bus") | engine-blocked | The buses open AE2's `ae2:io_bus` screen, whose title follows the base kind |
-| Recipes `ebus_in` / `ebus_out`: bus + 2 speed cards + calculation processor | untested | Slice 1 |
+| Recipes `ebus_in` / `ebus_out`: bus + 2 speed cards + calculation processor | Same | Parity sweep: each crafts its extended bus part in a real crafting table |
 
 ## Extended machines and storage
 
@@ -161,5 +163,5 @@ Every row uses exactly one of the five statuses above. Notes for deliberate diff
 | Ids under the `extendedae` namespace instead of upstream's `expatternprovider` | deliberate difference | `sunrise-mod.toml` `namespaces`; paths are upstream's |
 | Ex blocks dismantled by a sneaking wrench, and owner set | engine-blocked | `src/wrench.rs:191`, `:437` (finding F-2) |
 | Part↔block conversion recipes (`epp_part`, `epp_alt`, `ei_part`, `ei_alt`) | engine-blocked | They wait for the D-1 parts |
-| Creative tab "Extended AE2" | untested | Slice 1 |
+| Creative tab "Extended AE2" | Same | Parity sweep: the creative inventory's tab is titled "Extended AE2" (read from the frame) and lists the extended provider, interface, drive and the infinity cell |
 | Saved state (patterns, config, cards) kept across save and reload | untested | Slice 1 |
