@@ -1,0 +1,10 @@
+{
+  "parent": "ae2:block/hz_part/export_bus_item",
+  "textures": {
+    "back": "advanced_ae:block/part/import_export_bus_back",
+    "front": "advanced_ae:block/part/import_export_bus",
+    "particle": "advanced_ae:block/part/import_export_bus_back",
+    "sides": "advanced_ae:block/part/import_export_bus_sides",
+    "sidesStatus": "ae2:block/part/monitor_sides_status"
+  }
+}

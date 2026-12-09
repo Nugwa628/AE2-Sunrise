@@ -33,6 +33,13 @@ stays under its own licence, and the ported versions are modified versions under
   `assets/advanced_ae/geckolib/models/armor/quantum_armor.geo.json`, the animation
   `assets/advanced_ae/geckolib/animations/armor/quantum_armor.animation.json`, and the GUI textures
   `assets/ae2/textures/guis/quantum_armor_{config,setting_config,filter_config,magnet}.png`.
+  Copied from it for the Quantum Crafter, the buses and the monitor configurator: the block textures
+  `quantum_crafter_{grid,grid_on,side,bottom}`, the part textures `{stock_export,import_export,advanced_io}_bus{,_back,_sides}`
+  and `quantum_crafter_terminal_{bright,medium,dark}` (under `assets/advanced_ae/textures/block/`; the terminal's
+  `hz/quantum_crafter_terminal_front` is composed from the latter over AE2's `monitor_front`), the item texture
+  `throughput_monitor_configurator`, and the GUI textures `quantum_crafter`, `quantum_crafter_terminal` and
+  `pattern_config` (under `assets/advanced_ae/textures/gui/`). The worn textures `quantum_armor{,_tint}` are also
+  copied to `assets/advanced_ae/textures/entity/equipment/{humanoid,humanoid_leggings}/` for the vanilla equipment asset.
 - ExtendedAE (extendedae) by GlodBlock, with textures and models by Sea_Kerman
   (https://github.com/GlodBlock/ExtendedAE). GNU Lesser General Public License v3.0; text in
   LICENSES/ExtendedAE-LGPL-3.0.txt.

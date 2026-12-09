@@ -1,0 +1,6 @@
+{
+  "parent": "ae2:block/hz_part/pattern_access_terminal_item",
+  "textures": {
+    "front": "advanced_ae:block/hz/quantum_crafter_terminal_front"
+  }
+}

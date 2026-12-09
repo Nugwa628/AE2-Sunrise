@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": "advanced_ae:shattered_singularity",
+    "A": "advanced_ae:quantum_accelerator",
+    "K": "ae2:cell_component_64k",
+    "U": "advanced_ae:quantum_unit"
+  },
+  "pattern": [
+    "SAS",
+    "KUK",
+    "SAS"
+  ],
+  "result": {
+    "id": "advanced_ae:quantum_crafter"
+  },
+  "show_notification": true
+}

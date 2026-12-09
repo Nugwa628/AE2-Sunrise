@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": "ae2:speed_card",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "  S",
+    " I ",
+    "I  "
+  ],
+  "result": {
+    "id": "advanced_ae:throughput_monitor_configurator"
+  },
+  "show_notification": true
+}

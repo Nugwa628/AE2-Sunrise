@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "advanced_ae:block/part/import_export_bus_part_item"
+  }
+}
