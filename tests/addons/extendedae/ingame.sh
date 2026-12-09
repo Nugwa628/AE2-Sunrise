@@ -558,9 +558,6 @@ cmd "item replace entity @s hotbar.0 with minecraft:air"
 cmd "gamemode creative"
 c tp 28 101 8 >/dev/null; w 10
 
-section "extendedae: slice 2 recipes and names"
-skip "slice 2: the water_cell, cobblestone_cell, epa, epa_upgrade, epp_upgrade, ei_upgrade and ebus_upgrade recipes and the 'ME Infinity Water Cell' hover name are not driven (sunrise-ctl has no recipe-craft or hover-name command)"
-
 section "extendedae: slice 2 state persists across kit_relaunch"
 cmd "item replace block $ME_DRIVE container.0 with ae2:item_storage_cell_1k"
 w 10
@@ -2498,3 +2495,103 @@ skip "slices 3d/3e: crafting-table recipes are not driven (sunrise-ctl has no re
 
 section "extendedae: slices 3a to 3c"
 skip "slices 3a to 3c: one check each as PARITY.md lists them is not part of this suite yet"
+
+# ---- Parity sweep (eae-parity-sweep): the rows PARITY.md still listed untested, on a pad of their own at x 150..200.
+section "extendedae: sweep fixture: a crafting table"
+cmd "gamemode creative"
+pad 150 -4 200 40 100
+c tp 156 101 12 >/dev/null; w 20
+cmd "setblock 152 100 0 minecraft:crafting_table"
+# PATTERN ITEM...: crafts in the table at 152 100 0. PATTERN is 9 cells of the letters A, B, ... (the items in order) or "." for an empty cell; prints the result as "item xN", or "nothing".
+eae_craft_n(){
+  local pat=$1 items i s ch idx; shift; items=("$@")
+  c close >/dev/null; cmd "clear @s"
+  w 3; face 152 100 0; c interact 152 100 0 >/dev/null; w 8
+  for s in 0 1 2 3 4 5 6 7 8; do
+    ch=${pat:$s:1}; [ "$ch" = . ] && continue
+    idx=$(( $(printf '%d' "'$ch") - 65 ))
+    cmd "item replace entity @s hotbar.0 with ${items[$idx]} 1"; w 2
+    c click-slot 0 >/dev/null; c click-slot $((100 + s)) >/dev/null
+  done
+  w 5
+  c menu | python3 -c 'import json, sys; print(next(("%s x%d" % (s["stack"]["item"], s["stack"]["count"]) for s in json.load(sys.stdin)["slots"] if s["slot"] == 200 and s["stack"]), "nothing"))'
+  c close >/dev/null; w 3
+}
+# PATTERN ITEM...: the same craft, but the result is taken into hotbar slot 2 and printed as "components | hover name", the name being the one the game's item-replace chat line shows for a stack with those components.
+eae_craft_made(){
+  local pat=$1 items i s ch idx; shift; items=("$@")
+  c close >/dev/null; cmd "clear @s"
+  w 3; face 152 100 0; c interact 152 100 0 >/dev/null; w 8
+  for s in 0 1 2 3 4 5 6 7 8; do
+    ch=${pat:$s:1}; [ "$ch" = . ] && continue
+    idx=$(( $(printf '%d' "'$ch") - 65 ))
+    cmd "item replace entity @s hotbar.0 with ${items[$idx]} 1"; w 2
+    c click-slot 0 >/dev/null; c click-slot $((100 + s)) >/dev/null
+  done
+  w 5
+  c click-slot 200 >/dev/null; c click-slot 2 >/dev/null; w 3
+  c close >/dev/null; w 3
+  local comps; comps=$(c inventory | python3 -c 'import json, sys; print(json.load(sys.stdin)["hotbar"][2].get("components", "none"))')
+  echo "$comps | $(ae2say "item replace entity @s inventory.5 with extendedae:infinity_cell[custom_data=$(echo "$comps" | sed 's/^{"minecraft:custom_data"://; s/}$//')]" | grep -o '\[[^]]*\]')"
+}
+
+section "extendedae: sweep recipes: infinity cells, upgrade items, extended blocks and buses (real crafting table)"
+GLASS=ae2:quartz_glass; WATER=minecraft:water_bucket; LAVA=minecraft:lava_bucket; CELL16=ae2:cell_component_16k; DIAMOND=minecraft:diamond
+same "water_cell makes an infinity cell with the water record, named after it" "$(eae_craft_made ABABCBDDD $GLASS $WATER $CELL16 $DIAMOND)" '{"minecraft:custom_data":{record:"~minecraft:water|0|0|"}} | [ME Infinity Water Cell]'
+same "cobblestone_cell makes an infinity cell with the cobblestone record, named after it" "$(eae_craft_made ABACDCEEE $GLASS $LAVA $WATER $CELL16 $DIAMOND)" '{"minecraft:custom_data":{record:"minecraft:cobblestone|0|0|"}} | [ME Infinity Cobblestone Cell]'
+same "a water cell needs the 16k component: a 4k one makes nothing" "$(eae_craft_n ABABCBDDD $GLASS $WATER ae2:cell_component_4k $DIAMOND)" "nothing"
+same "epa makes the extended pattern access terminal part" "$(eae_craft_n .A.BCB.B. minecraft:redstone_lamp ae2:logic_processor ae2:pattern_access_terminal)" "extendedae:ex_pattern_access_part x1"
+same "epa_upgrade makes the pattern terminal upgrade" "$(eae_craft_n .A.BBB... minecraft:redstone_lamp ae2:logic_processor)" "extendedae:pattern_terminal_upgrade x1"
+same "epp_upgrade (shapeless) makes the pattern provider upgrade" "$(eae_craft_n .A...B..C ae2:capacity_card ae2:capacity_card ae2:engineering_processor)" "extendedae:pattern_provider_upgrade x1"
+same "ei_upgrade (shapeless) makes the interface upgrade" "$(eae_craft_n .A...B..C ae2:capacity_card ae2:capacity_card ae2:logic_processor)" "extendedae:interface_upgrade x1"
+same "ebus_upgrade (shapeless) makes the io bus upgrade" "$(eae_craft_n .A...B..C ae2:speed_card ae2:speed_card ae2:calculation_processor)" "extendedae:io_bus_upgrade x1"
+same "epp: a pattern provider, 2 capacity cards and an engineering processor make the extended pattern provider" "$(eae_craft_n AB.BC.... ae2:pattern_provider ae2:capacity_card ae2:engineering_processor)" "extendedae:ex_pattern_provider x1"
+same "ei: an interface, 2 capacity cards and a logic processor make the extended interface" "$(eae_craft_n AB.BC.... ae2:interface ae2:capacity_card ae2:logic_processor)" "extendedae:ex_interface x1"
+same "ei with a calculation processor instead makes nothing" "$(eae_craft_n AB.BC.... ae2:interface ae2:capacity_card ae2:calculation_processor)" "nothing"
+same "ebus_in: an import bus, 2 speed cards and a calculation processor make the extended import bus" "$(eae_craft_n AB.BC.... ae2:import_bus ae2:speed_card ae2:calculation_processor)" "extendedae:ex_import_bus_part x1"
+same "ebus_out: an export bus, 2 speed cards and a calculation processor make the extended export bus" "$(eae_craft_n AB.BC.... ae2:export_bus ae2:speed_card ae2:calculation_processor)" "extendedae:ex_export_bus_part x1"
+cmd "clear @s"
+
+section "extendedae: sweep fixture: a network with an extended provider"
+c close >/dev/null; cmd "gamemode creative"
+me_network 160 100 0
+cmd "setblock $ME_PORT extendedae:ex_pattern_provider"
+w 30
+me_online "the sweep network's controller is online" $ME_CONTROLLER
+me_online "the sweep extended provider is online" $ME_PORT
+# The sweep provider's screen origin: sets PX PY from where slot 0 was drawn (slot 0 is at 8, 42).
+eae_prov_open(){ c close >/dev/null; w 3; face 161 100 3 3; c interact 161 100 3 >/dev/null; w 10; local x y; read -r x y _ <<< "$(eae_widget 0)"; PX=$((x - 8)); PY=$((y - 42)); }
+# DX DY: clicks the open provider screen at that offset from its origin.
+eae_prov_click(){ c click-at "$((PX + $1))" "$((PY + $2))" >/dev/null; w 6; }
+P_DATA(){ ae2say data get block $ME_PORT "$1"; }
+eae_prov_open
+check "the provider screen opens" "$(eae_title)" "Extended Pattern Provider"
+section "extendedae: sweep provider: the blocking, lock and show buttons and the priority tab write the provider's state"
+eae_prov_click -10 15
+check "the blocking button turns blocking mode on" "$(P_DATA blocking)" 'data: 1L'
+eae_prov_click -10 15
+check "and a second click turns it off" "$(P_DATA blocking)" 'data: 0L'
+for want in 1 2 3 4 0; do eae_prov_click -10 35; check "the lock button steps lock mode to $want" "$(P_DATA lock)" "data: ${want}L"; done
+eae_prov_click -10 55
+check "the show button hides the provider from the access terminal" "$(P_DATA pat_hide)" 'data: 1L'
+eae_prov_click -10 55
+check "and a second click shows it again" "$(P_DATA pat_hide)" 'data: 0L'
+eae_prov_click 165 11
+same "the priority tab opens the priority screen" "$(eae_title)" "Priority"
+c type 42 >/dev/null; w 6
+check "typing 42 sets the provider's priority" "$(P_DATA priority)" 'data: 42L'
+c key enter tap >/dev/null; w 10
+same "Enter returns to the provider screen" "$(eae_title)" "ME Extended Pattern Provider"
+c close >/dev/null; w 3
+
+section "extendedae: sweep creative tab Extended AE2"
+c close >/dev/null; cmd "gamemode creative"; c open-inventory >/dev/null; w 8
+c click-at 354 42 >/dev/null; w 5; c click-at 236 71 >/dev/null; w 5
+shot sweep-creative-tab
+same "the creative inventory's third tab on page 2 is titled Extended AE2" "$(eae_text "$EVIDENCE_STEM-sweep-creative-tab.png" "$(eae_gui_width)" 177 88 404040)" "Extended AE2"
+TAB_ITEMS=$(c ui | python3 -c 'import json, sys; print(" ".join(w["stack"]["item"] for w in json.load(sys.stdin)["widgets"] if w["kind"] == "slot" and w.get("stack") and w["id"].startswith("slot-9")))')
+check "the tab lists the extended pattern provider" "$TAB_ITEMS" "extendedae:ex_pattern_provider"
+check "the tab lists the extended interface" "$TAB_ITEMS" "extendedae:ex_interface"
+check "the tab lists the infinity cell" "$TAB_ITEMS" "extendedae:infinity_cell"
+check "the tab lists the extended drive" "$TAB_ITEMS" "extendedae:ex_drive"
+c close >/dev/null; w 3
