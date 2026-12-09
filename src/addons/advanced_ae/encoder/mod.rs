@@ -20,6 +20,8 @@ const SLOTS_KEY: &str = "advanced_ae:encoder";
 const SLOT_NAMES: [&str; 2] = ["in", "out"];
 const OFF_HAND_SLOT: i32 = -106;
 const OFF_HAND_INDEX: usize = 40;
+/// The main inventory and hotbar.
+const INVENTORY_SLOTS: usize = 36;
 /// ClickType.SWAP as `menu_clicked` gives it.
 const SWAP: i32 = 2;
 
@@ -186,7 +188,7 @@ pub(crate) fn client_forget() {
 
 /// The inventory index (`MenuContainer::Player`, a swap's button) of an `ItemPlace::PlayerSlot` number.
 fn inventory_index(slot: i32) -> Option<usize> {
-    if slot == OFF_HAND_SLOT { Some(OFF_HAND_INDEX) } else { usize::try_from(slot).ok().filter(|s| *s < 36) }
+    if slot == OFF_HAND_SLOT { Some(OFF_HAND_INDEX) } else { usize::try_from(slot).ok().filter(|s| *s < INVENTORY_SLOTS) }
 }
 
 /// A number or off-hand key would move the encoder out from under its menu.
@@ -260,6 +262,31 @@ fn open(host: &mut dyn ServerHost, player: u128, hand: Hand) {
         Hand::Main => host.player(player).and_then(|p| p.selected_slot(&*host)).unwrap_or(0) as i32,
         Hand::Off => OFF_HAND_SLOT,
     };
+    open_from_slot(host, player, slot);
+}
+
+/// The first encoder in the inventory slots, then the off hand (`AdvPatternEncoderItem.openFromInventory`).
+fn first_slot(host: &mut dyn ServerHost, player: u128) -> Option<i32> {
+    (0..INVENTORY_SLOTS as i32).chain([OFF_HAND_SLOT]).find(|slot| held(host, player, *slot).is_some())
+}
+
+/// The hotkey: opens the first encoder the player carries.
+pub(crate) fn open_first(host: &mut dyn ServerHost, player: u128) {
+    if let Some(slot) = first_slot(host, player) {
+        open_from_slot(host, player, slot);
+    }
+}
+
+/// Opens the encoder in player slot `slot`; nothing when it holds none.
+pub(crate) fn open_from_slot(host: &mut dyn ServerHost, player: u128, slot: i32) {
+    let selected = host.player(player).and_then(|p| p.selected_slot(&*host)).map(|s| s as i32);
+    let hand = if slot == OFF_HAND_SLOT {
+        Some(Hand::Off)
+    } else if selected == Some(slot) {
+        Some(Hand::Main)
+    } else {
+        None
+    };
     if held(host, player, slot).is_none() {
         return;
     }
@@ -269,7 +296,7 @@ fn open(host: &mut dyn ServerHost, player: u128, hand: Hand) {
     };
     let Some(p) = host.player(player) else { return };
     let mut request = ModMenuOpen::new(key, Text::translate(TITLE_KEY, Vec::new()));
-    request.opening_hand = Some(hand);
+    request.opening_hand = hand;
     request.extra = (index as u32).to_le_bytes().to_vec();
     with_sessions(|s| s.insert(player, Session { slot, window: None, restored: false, writing: false }));
     match p.open_mod_menu(host, request) {

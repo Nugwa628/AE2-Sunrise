@@ -276,27 +276,30 @@ pub(crate) enum HotkeyAction {
     ToggleNightVision,
     Workbench,
     PickCraft,
+    OpenEncoder,
 }
 
 impl HotkeyAction {
-    pub(crate) const ALL: [HotkeyAction; 6] = [
+    pub(crate) const ALL: [HotkeyAction; 7] = [
         HotkeyAction::OpenConfig,
         HotkeyAction::ToggleMagnet,
         HotkeyAction::ToggleAutoStock,
         HotkeyAction::ToggleNightVision,
         HotkeyAction::Workbench,
         HotkeyAction::PickCraft,
+        HotkeyAction::OpenEncoder,
     ];
 }
 
 /// (id, default key), in `HotkeyAction` order.
-pub(crate) const HOTKEYS: [(&str, &str); 6] = [
+pub(crate) const HOTKEYS: [(&str, &str); 7] = [
     ("quantum_armor_config", "key.keyboard.n"),
     ("quantum_magnet_upgrade", "key.keyboard.g"),
     ("quantum_auto_stock_upgrade", "key.keyboard.j"),
     ("quantum_night_vision_upgrade", "key.keyboard.unknown"),
     ("portable_workbench", "key.keyboard.c"),
     ("pick_craft", "key.keyboard.v"),
+    ("pattern_encoder_action", "key.keyboard.unknown"),
 ];
 
 // ---- The per-side worn table (F-2)
@@ -421,7 +424,7 @@ mod tests {
     fn hotkey_ids_are_unique_and_follow_the_actions() {
         let ids: std::collections::HashSet<&str> = HOTKEYS.iter().map(|(id, _)| *id).collect();
         assert_eq!(ids.len(), HOTKEYS.len());
-        assert_eq!(HotkeyAction::ALL.map(|a| a as usize), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(HotkeyAction::ALL.map(|a| a as usize), [0, 1, 2, 3, 4, 5, 6]);
     }
 
     #[test]

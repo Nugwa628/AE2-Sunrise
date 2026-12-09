@@ -340,27 +340,32 @@ fn registered(id: &str) -> bool {
     }
 }
 
-#[test]
-fn every_slice3_crafting_file_parses_and_names_registered_ids() {
-    for want in &SLICE3 {
+fn assert_crafted(files: &[Crafted]) {
+    for want in files {
         let json: Value = serde_json::from_str(want.json).unwrap_or_else(|e| panic!("{}: {e}", want.name));
         let id = |v: &Value| v.as_str().unwrap_or_else(|| panic!("{}: not an id: {v}", want.name)).to_owned();
         let grid: Vec<Vec<String>> = if want.shaped {
             assert_eq!(json["type"], "minecraft:crafting_shaped", "{}", want.name);
             let rows: Vec<String> = json["pattern"].as_array().unwrap().iter().map(&id).collect();
-            let symbols: HashSet<char> = rows.iter().flat_map(|row| row.chars()).collect();
+            let symbols: HashSet<char> = rows.iter().flat_map(|row| row.chars()).filter(|c| *c != ' ').collect();
             assert_eq!(json["key"].as_object().unwrap().len(), symbols.len(), "{}: unused key", want.name);
-            rows.iter().map(|row| row.chars().map(|c| id(&json["key"][c.to_string()])).collect()).collect()
+            let cell = |c: char| if c == ' ' { String::new() } else { id(&json["key"][c.to_string()]) };
+            rows.iter().map(|row| row.chars().map(cell).collect()).collect()
         } else {
             assert_eq!(json["type"], "minecraft:crafting_shapeless", "{}", want.name);
             vec![json["ingredients"].as_array().unwrap().iter().map(&id).collect()]
         };
         assert_eq!(grid, want.grid, "{}", want.name);
         assert_eq!(json["result"], serde_json::json!({ "id": want.result }), "{}", want.name);
-        for used in grid.iter().flatten().map(String::as_str).chain([want.result]) {
+        for used in grid.iter().flatten().map(String::as_str).filter(|id| !id.is_empty()).chain([want.result]) {
             assert!(registered(used), "{}: {used} is not registered", want.name);
         }
     }
+}
+
+#[test]
+fn every_slice3_crafting_file_parses_and_names_registered_ids() {
+    assert_crafted(&SLICE3);
 }
 
 struct Shaped {
@@ -690,4 +695,87 @@ fn the_cache_holds_until_forgotten_and_never_keeps_an_empty_list() {
     assert_eq!(all(&empty).len(), 1);
     forget_all();
     assert!(all(&empty).is_empty());
+}
+
+const SLICE6: [Crafted; 7] = [
+    Crafted {
+        name: "quantumcrafter",
+        json: include_str!("../../../../data/advanced_ae/recipe/quantumcrafter.json"),
+        shaped: true,
+        grid: &[
+            &["advanced_ae:shattered_singularity", "advanced_ae:quantum_accelerator", "advanced_ae:shattered_singularity"],
+            &["ae2:cell_component_64k", "advanced_ae:quantum_unit", "ae2:cell_component_64k"],
+            &["advanced_ae:shattered_singularity", "advanced_ae:quantum_accelerator", "advanced_ae:shattered_singularity"],
+        ],
+        result: "advanced_ae:quantum_crafter",
+    },
+    Crafted {
+        name: "quantum_crafter_terminal",
+        json: include_str!("../../../../data/advanced_ae/recipe/quantum_crafter_terminal.json"),
+        shaped: false,
+        grid: &[&["ae2:pattern_access_terminal", "advanced_ae:quantum_processor"]],
+        result: "advanced_ae:quantum_crafter_terminal",
+    },
+    Crafted {
+        name: "stock_export_bus",
+        json: include_str!("../../../../data/advanced_ae/recipe/stock_export_bus.json"),
+        shaped: true,
+        grid: &[&["ae2:calculation_processor", "ae2:export_bus", "ae2:logic_processor"]],
+        result: "advanced_ae:stock_export_bus_part",
+    },
+    Crafted {
+        name: "import_export_bus",
+        json: include_str!("../../../../data/advanced_ae/recipe/import_export_bus.json"),
+        shaped: true,
+        grid: &[&["ae2:import_bus", "ae2:logic_processor", "ae2:export_bus"]],
+        result: "advanced_ae:import_export_bus_part",
+    },
+    Crafted {
+        name: "advanced_io_bus",
+        json: include_str!("../../../../data/advanced_ae/recipe/advanced_io_bus.json"),
+        shaped: true,
+        grid: &[
+            &["ae2:speed_card", "advanced_ae:quantum_processor", "ae2:speed_card"],
+            &["advanced_ae:import_export_bus_part", "advanced_ae:quantum_processor", "advanced_ae:stock_export_bus_part"],
+            &["ae2:speed_card", "advanced_ae:quantum_processor", "ae2:speed_card"],
+        ],
+        result: "advanced_ae:advanced_io_bus_part",
+    },
+    Crafted {
+        name: "throughput_monitor",
+        json: include_str!("../../../../data/advanced_ae/recipe/throughput_monitor.json"),
+        shaped: false,
+        grid: &[&["ae2:calculation_processor", "ae2:storage_monitor"]],
+        result: "advanced_ae:throughput_monitor",
+    },
+    Crafted {
+        name: "throughput_monitor_configurator",
+        json: include_str!("../../../../data/advanced_ae/recipe/throughput_monitor_configurator.json"),
+        shaped: true,
+        grid: &[
+            &["", "", "ae2:speed_card"],
+            &["", "minecraft:iron_ingot", ""],
+            &["minecraft:iron_ingot", "", ""],
+        ],
+        result: "advanced_ae:throughput_monitor_configurator",
+    },
+];
+
+#[test]
+fn every_slice6_crafting_file_parses_and_names_registered_ids() {
+    assert_crafted(&SLICE6);
+    let made: HashSet<&str> = SLICE6.iter().map(|want| want.result).collect();
+    assert_eq!(made.len(), SLICE6.len());
+}
+
+#[test]
+fn the_quantum_processor_print_cutter_recipe_parses_with_the_circuit_cutter_reader() {
+    use crate::addons::extendedae::cutter::recipe::{FluidInput, ItemInput, Output, parse};
+    let json: Value = serde_json::from_str(include_str!("../../../../data/advanced_ae/recipe/cutter/quantum_processor_print_eae.json")).unwrap();
+    assert_eq!(json["type"], "extendedae:circuit_cutter");
+    let cut = parse(&Stub(Vec::new()), "advanced_ae:cutter/quantum_processor_print_eae", &json).expect("a circuit cutter recipe");
+    assert_eq!(cut.input, ItemInput { ids: HashSet::from(["advanced_ae:quantum_alloy_block".to_owned()]), amount: 1 });
+    assert_eq!(cut.fluid, Some(FluidInput { fluid: "minecraft:water".into(), amount: 100 }));
+    assert_eq!(cut.output, Output { id: "advanced_ae:printed_quantum_processor".into(), count: 9 });
+    assert!(registered(&cut.output.id) && cut.input.ids.iter().all(|id| registered(id)));
 }
