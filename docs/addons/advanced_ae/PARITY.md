@@ -3,15 +3,15 @@
 Audited 2026-12-08 against AdvancedAE 1.3.6-1.20.1 (`forge/1.20.1` @ `3137d63403`, AE2 15.4.9, AE2AddonLib
 1.0.4), through Slices 1–6 (`aae1`–`aae6-integrate`; Slice 6 was driven in game on `lane/aae6-ingame` over `8c0c3ed`: pass=967 fail=20 skip=12, with no Slice 6 failure; the 20 failures are in earlier slices' sections).
 
-**Parity: 52%** (86 of 164 rows are Same).
+**Parity: 57%** (93 of 164 rows are Same).
 
 | Status | Rows |
 |---|---:|
-| Same | 86 |
+| Same | 93 |
 | deliberate difference | 20 |
 | engine-blocked | 16 |
 | missing | 7 |
-| untested | 35 |
+| untested | 28 |
 
 Statuses: **Same** works as in Java, from code and a recorded in-game test. **deliberate difference** works, but
 differs from Java on purpose. **engine-blocked** needs something Sunrise doesn't offer yet. **missing** is not there.
@@ -19,6 +19,8 @@ differs from Java on purpose. **engine-blocked** needs something Sunrise doesn't
 
 Parity counts only Same rows, so untested rows count against it. A row leaves untested only on in-game evidence;
 `cargo test` and `cargo build` alone don't count.
+
+Sweep evidence: `tests/addons/advanced_ae/ingame.sh` on `lane/aae-parity-sweep` over `c4a48b9` (the Slice 6 sweep sections for the buses, the throughput monitor, the Slice 6 recipes and the card tooltips), Sunrise Dev `814d486`: `pass=1064 fail=20 skip=11`. All 99 checks of the new sections pass; the 20 failures are the same earlier-slice ones as before (the re-encode terminal part, quantum computer CPU numbering, the charger and Flight card checks), none in the sweep sections. The sweep did not drive the Pattern Encoder hotkey, the bucket icon, the re-encode row or the armor card effects, so those rows stay untested.
 
 Slice 5 evidence: `tests/addons/advanced_ae/ingame.sh` on `int/aae5` @ `28669ff` plus the lane's fix (the four armor item files no longer declare `minecraft:dyed_color`, which the game rejects and which stopped the whole mod loading), Sunrise Dev `814d486`: `pass=555 fail=3 skip=12`. The failures are the two bucket icon checks named below and one slice 1 resync render check that passed in the run before; no slice 5 check failed. Skips: slices 3 and 4 (not on this branch), Step Assist over a wall, Water Breathing and Lava Immunity (their controls felt nothing in the full run), and the grid, hotkey and render scenarios listed in the Quantum Armor section.
 
@@ -118,10 +120,10 @@ checked in game.
 | Portable Workbench Card (`advanced_ae:portable_workbench_card`) | untested | Slice 5; no in-game run yet |
 | Pick Craft Card (`advanced_ae:pick_craft_card`) | untested | Slice 5; no in-game run yet. Targets the block's own item, not the cable-bus part aimed at |
 | ME Stock Export Bus (`advanced_ae:stock_export_bus_part`) | Same | Slice 6; in game: online on a cable, tops a chest up to its configured 64, refills it after items are taken out, opens its screen. Set Amount on middle click was not driven |
-| ME Import Export Bus (`advanced_ae:import_export_bus_part`) | untested | Slice 6; online and opens its screen in game, transfers await in-game re-check after the post-export filter-inversion fix. Exports its filter and imports everything excluded by it |
-| ME Advanced IO Bus (`advanced_ae:advanced_io_bus_part`) | untested | Slice 6; online and opens its screen in game, transfers, Regulate and speed not checked. Stock export, Regulate, 8 card slots, 8× speed |
-| ME Throughput Monitor (`advanced_ae:throughput_monitor`) | untested | Slice 6; in game it goes online, a held item configures it and it shows `+21/s` while items arrive; the other windows and negative rates were not checked. A storage monitor showing the stored item's rate per tick, second, minute or ten minutes |
-| Throughput Monitor Configurator (`advanced_ae:throughput_monitor_configurator`) | untested | Slice 6; not driven in game. Cycles the monitor's window |
+| ME Import Export Bus (`advanced_ae:import_export_bus_part`) | Same | Slice 6 sweep; in game on a cable with a chest: the bus exports its filter item (cobblestone) and imports the unlisted flint and sand, the cobblestone count only grows (the export is not re-imported, the post-export filter-inversion fix), later items are imported too, the screen opens with 5 card slots. Exports its filter and imports everything excluded by it |
+| ME Advanced IO Bus (`advanced_ae:advanced_io_bus_part`) | Same | Slice 6 sweep; in game: stocks 40 cobblestone up to the configured 64 and stops, imports the unlisted gravel, trims 36 above the target with Regulate on, keeps them with Regulate off (the screen button flips `regulate_stock`), takes 8 speed cards in its 8 card slots. Not measured: the 8× speed itself |
+| ME Throughput Monitor (`advanced_ae:throughput_monitor`) | Same | Slice 6 sweep; in game: a held item configures it, the saved second line goes `+N/s` (green) while items arrive and `-N/s` (red) while an export bus drains them, the window follows the configurator, and switching the item starts at `0` with the old rate gone. The face drew `-240/m` in red. Limit: the face only redraws on a block resync, as AE2's own storage monitor does here (both showed a stale amount next to the saved data) |
+| Throughput Monitor Configurator (`advanced_ae:throughput_monitor_configurator`) | Same | Slice 6 sweep; in game: each use cycles `/s`, `/m`, `/10m`, `/t`, `/s`, `/m` on the saved text, and the chosen window is kept when the item is switched |
 | Quantum Crafter Terminal (`advanced_ae:quantum_crafter_terminal`) | Same | Slice 6; in game: online on a cable, opens, lists the crafters of its grid, toggles a crafter's pattern from the list, scrolls, Visible, Not full and All modes, and the config button and Back. Its menu declared one data slot too many and never opened (fixed: `data_slots` 0). Inserting and removing patterns through the list was not driven. Its `show_quantum_crafters` mode is kept in memory per dimension and node: it survives closing and reopening the menu, not a world reload |
 | Wireless Quantum Crafter Terminal (`advanced_ae:wireless_quantum_crafter_terminal`) | engine-blocked | Registered upstream only with AE2WTLib, which Sunrise doesn't have |
 | Crafter output slot limit | deliberate difference | Slice 6; 18 slots at the item's own max stack, not 1024 (D-3) |
@@ -196,11 +198,11 @@ checked in game.
 | `smalladvpatpro`, `smalladvpatpro2`, `smalladvpatpropart` (provider and part), `smallappupgrade`, `largeappupgrade` (upgrades), `advpartenc` (encoder) | Same | Slice 3; `smalladvpatpro`, `smalladvpatpro2`, `smalladvpatpropart`, `smallappupgrade`, `largeappupgrade` and `advpartenc` each ran in a crafter |
 | `advpatpro2`, `advpatpropart` (36-slot part) | engine-blocked | D-1: cable-bus parts are capped at 9 slots (`docs/addon-api.md` §6) |
 | `eaeadvpatpro` (ExtendedAE Pattern Provider → Advanced Extended Pattern Provider) | Same | Slice 3; ran in a crafter on `extendedae:ex_pattern_provider` |
-| `quantum_processor_print_eae` (ExtendedAE circuit cutter) | untested | Slice 6; the recipe is in `data/advanced_ae/recipe/cutter`, no in-game run yet |
+| `quantum_processor_print_eae` (ExtendedAE circuit cutter) | Same | Slice 6 sweep; in ExtendedAE's circuit cutter a quantum alloy block and 100 mB of water made 9 printed quantum processors |
 | Quantum computer recipes | Same | Slice 4; all 8 ran in a crafter |
 | Quantum armor, base card and 23 upgrade card recipes; armor reset recipes | Same | Slice 5; all 28 crafted in a crafter, and a charged, carded, linked piece comes out of its reset recipe fresh |
 | `quantum_infused_dust_crushed` (Mekanism crushing) | engine-blocked | Mekanism is not ported here (workstream decision) |
-| Quantum crafter, terminal, buses, throughput monitor and configurator recipes | untested | Slice 6; all 8 parse in the recipe test, none crafted in game yet |
+| Quantum crafter, terminal, buses, throughput monitor and configurator recipes | Same | Slice 6 sweep; all 7 crafted in a crafter (quantum crafter, crafter terminal, the three buses, monitor, configurator), each using the whole grid |
 
 ## Pattern Provider and Encoder
 
@@ -251,7 +253,7 @@ checked in game.
 | Pattern encoder in a Curios slot, and recharging items in Curios slots | engine-blocked | Curios is not on Sunrise |
 | Mekanism and AppliedFlux armor charging | engine-blocked | Neither is ported |
 | Fully charged armor variants in the creative tab | missing | Addons get no creative-tab contents hook |
-| Upgrade card hover text (what it does, which pieces take it): base card and 23 cards | untested | Slice 6; one item Part gives every card its tooltip, no in-game run yet |
+| Upgrade card hover text (what it does, which pieces take it): base card and 23 cards | Same | Slice 6 sweep; the base card and all 23 cards hovered in the inventory: each shows its name, `Quantum Armor Upgrade`, its text (numbers filled in) and the pieces taking it, no raw keys, no missing-texture pixels; read from the screenshots. The ME Recharging Card's long line runs off the screen's right edge |
 
 ## Integration
 

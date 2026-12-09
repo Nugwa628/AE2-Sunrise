@@ -2393,21 +2393,151 @@ for p in advanced_ae:import_export_bus_part advanced_ae:advanced_io_bus_part; do
 done
 cmd "setblock $BUS minecraft:air"; cmd "setblock $BCH minecraft:air"
 
-section "advanced_ae: slice 6 ME Throughput Monitor"
-cmd "setblock $BUS minecraft:air"; cmd "setblock $BUS ae2:cable_bus{cable:\"ae2:fluix_glass_cable\",p3:{id:\"advanced_ae:throughput_monitor\"}}"; w 20
-me_online "the monitor is online" $BUS 3
-hand minecraft:cobblestone 1
-c tp 25.5 100 5.5 >/dev/null; w 5; c look-at 25.5 100.5 2.8 >/dev/null; w 3
-c interact $BUS >/dev/null; w 10
-MON=$(ae2say data get block $BUS)
-echo "  monitor: $(echo "$MON" | grep -o 'p3: {.*}, x:' | head -c 400)"
-check "a held item configures the monitor to track cobblestone" "$MON" "cobblestone"
-cr_insert minecraft:cobblestone 128
+# The upgrade card slots of the open bus screen: the column right of the panel.
+bus_cards(){ c ui | python3 -c 'import json, sys; print(sum(1 for w in json.load(sys.stdin)["widgets"] if w["id"].startswith("slot-1000") and w["bounds"][0] > 360))'; }
+bus_have_ge(){ [ "$(cr_have "$1" $BCH)" -ge "$2" ] && echo yes || echo no; }
+
+section "advanced_ae: sweep ME Import Export Bus exports its filter and imports what the filter excludes, never the export"
+cmd "gamemode creative"; cmd "clear @s"; cmd "kill @e[type=item]"
+c tp 28 101 8 >/dev/null; w 10
+aae_creative
+cmd "setblock $CR minecraft:air"; w 3
+bus_new advanced_ae:import_export_bus_part
+me_online "the import export bus is online" $BUS 4
+cr_insert minecraft:cobblestone 256
+cmd "item replace block $BCH container.0 with minecraft:flint 8"
+cmd "item replace block $BCH container.1 with minecraft:sand 5"
+cmd "data merge block $BUS {p4:{nbt:{ghosts:\"minecraft:cobblestone|0|0| 1;;;;;;;;;;;;;;;;;\"}}}"; w 10
+eventually "the bus exports its filter item, cobblestone, into the chest" 40 20 "^yes$" bus_have_ge minecraft:cobblestone 8
+eventually "and imports the flint, which the filter does not list, out of the chest" 40 20 "^0$" cr_have minecraft:flint $BCH
+eventually "and the sand" 40 20 "^0$" cr_have minecraft:sand $BCH
+same "the network took the 8 flint" "$(me_count minecraft:flint)" 8
+same "the network took the 5 sand" "$(me_count minecraft:sand)" 5
+COB0=$(cr_have minecraft:cobblestone $BCH); w 60; COB1=$(cr_have minecraft:cobblestone $BCH); w 60; COB2=$(cr_have minecraft:cobblestone $BCH)
+echo "  chest cobblestone over time: $COB0 $COB1 $COB2"
+same "the exported cobblestone is not imported again: the chest count only grows" "$([ "$COB0" -le "$COB1" ] && [ "$COB1" -le "$COB2" ] && [ "$COB2" -gt 0 ] && echo yes || echo no)" yes
+cmd "item replace block $BCH container.0 with minecraft:flint 4"
+eventually "a flint put in later is imported too" 40 20 "^0$" cr_have minecraft:flint $BCH
+bus_open
+same "using the import export bus opens its screen with 5 card slots" "$(bus_cards)" 5
+shot bus-ie
+aae_close
+
+section "advanced_ae: sweep ME Advanced IO Bus stocks, trims with Regulate, imports unlisted items and takes 8 cards"
+bus_new advanced_ae:advanced_io_bus_part
+me_online "the advanced io bus is online" $BUS 4
+cmd "item replace block $BCH container.0 with minecraft:cobblestone 40"
+cmd "item replace block $BCH container.1 with minecraft:gravel 8"
+cmd "data merge block $BUS {p4:{nbt:{ghosts:\"minecraft:cobblestone|0|0| 64;;;;;;;;;;;;;;;;;\"}}}"; w 10
+eventually "it stocks the 40 cobblestone up to the configured 64" 40 20 "^64$" cr_have minecraft:cobblestone $BCH
+eventually "and imports the gravel the config does not list" 40 20 "^0$" cr_have minecraft:gravel $BCH
+same "the network took the 8 gravel" "$(me_count minecraft:gravel)" 8
 w 60
-MON=$(ae2say data get block $BUS)
-echo "  monitor after input: $(echo "$MON" | grep -o 'text: [^,}]*' | head -c 200)"
-shot monitor
-cmd "setblock $BUS minecraft:air"; cmd "setblock $BUS ae2:fluix_glass_cable"; w 5
+same "the stock stops at 64" "$(cr_have minecraft:cobblestone $BCH)" 64
+cmd "item replace block $BCH container.0 with minecraft:cobblestone 64"
+cmd "item replace block $BCH container.1 with minecraft:cobblestone 36"
+eventually "with Regulate on (the default) the 36 above the target are imported again" 60 20 "^64$" cr_have minecraft:cobblestone $BCH
+bus_open
+OX=179; OY=24
+shot bus-aio
+same "the advanced io bus screen has 8 card slots" "$(bus_cards)" 8
+aae_at -12 36
+check "the Regulate button turns Regulate off" "$(ae2say data get block $BUS)" 'regulate_stock": "NO"'
+aae_close
+cmd "item replace block $BCH container.0 with minecraft:cobblestone 64"
+cmd "item replace block $BCH container.1 with minecraft:cobblestone 36"
+cmd "item replace block $BCH container.2 with minecraft:gravel 5"
+eventually "with Regulate off the unlisted gravel is still imported" 40 20 "^0$" cr_have minecraft:gravel $BCH
+w 100
+same "and the 36 cobblestone above the target stay in the chest" "$(cr_have minecraft:cobblestone $BCH)" 100
+bus_open; aae_at -12 36
+check "the Regulate button turns Regulate on again" "$(ae2say data get block $BUS)" 'regulate_stock": "YES"'
+aae_close
+eventually "and the excess is trimmed back to 64" 80 20 "^64$" cr_have minecraft:cobblestone $BCH
+hand ae2:speed_card 8
+bus_open
+aae_click_slot 0 shift
+aae_close
+same "8 speed cards fit the 8 card slots" "$(ae2say data get block $BUS | grep -o 'Slot: 7[2-9]b, id: "ae2:speed_card"' | wc -l)" 8
+cmd "clear @s"
+cmd "setblock $BUS minecraft:air"; cmd "setblock $BCH minecraft:air"
+
+section "advanced_ae: sweep ME Throughput Monitor and its Configurator: rates up and down, the window cycle and an item switch"
+cmd "gamemode creative"; cmd "clear @s"; cmd "kill @e[type=item]"
+for p in "26 100 2" "27 100 2" "28 100 2"; do cmd "setblock $p minecraft:air"; done
+cmd "setblock $BUS minecraft:air"; cmd "setblock $BCH minecraft:air"; w 5
+cmd "setblock $BCH minecraft:chest"
+cmd "setblock $BUS ae2:cable_bus{cable:\"ae2:fluix_glass_cable\",p3:{id:\"advanced_ae:throughput_monitor\"},p4:{id:\"ae2:export_bus\"}}"; w 20
+me_online "the monitor is online beside an export bus" $BUS 3
+# The monitor's second line as the server saved it.
+mon_text(){ ae2say data get block $BUS | grep -o 'text: "[^"]*"' | head -1; }
+mon_key(){ ae2say data get block $BUS | grep -o 'key: "[^"]*"' | head -1; }
+mon_press(){ c tp 25.5 100 5.5 >/dev/null; w 3; c look-at 25.5 100.5 2.8 >/dev/null; w 3; c interact $BUS >/dev/null; w 5; }
+hand minecraft:cobblestone 1
+mon_press
+check "a held item configures the monitor to cobblestone" "$(mon_key)" "cobblestone"
+w 60
+cr_insert minecraft:cobblestone 128
+eventually "items arriving show a positive rate per second" 40 20 'text: "+[0-9.]*/s"' mon_text
+cmd "data merge block $BUS {p4:{nbt:{ghosts:\"minecraft:cobblestone|0|0| 1;;;;;;;;;;;;;;;;;\"}}}"
+eventually "items leaving show a negative rate per second" 60 20 'text: "-[0-9.]*/s"' mon_text
+hand advanced_ae:throughput_monitor_configurator 1
+for unit in /m /10m /t /s /m; do
+  mon_press
+  eventually "the configurator's next press shows the rate per $unit" 20 10 "text: \"[+-]\\?[0-9.]*$unit\"" mon_text
+done
+hand minecraft:iron_ingot 1
+mon_press
+eventually "switching the item to iron starts the rate over at 0 (the cobblestone rate is gone)" 20 5 'text: "0/m"' mon_text
+check "the monitor tracks iron" "$(mon_key)" "iron_ingot"
+hand minecraft:cobblestone 1
+mon_press
+eventually "switching back to cobblestone starts over too, in the same window" 20 5 'text: "0/m"' mon_text
+eventually "and the falling rate returns" 60 20 'text: "-[0-9.]*/m"' mon_text
+cmd "setblock 26 100 2 ae2:fluix_glass_cable"; cmd "setblock 26 100 2 minecraft:air"; cmd "setblock 26 100 2 ae2:fluix_glass_cable"; w 20
+cmd "clear @s"; cmd "gamemode spectator"; c tp 25.5 100.6 4.2 >/dev/null; w 10; c look-at 25.5 100.55 2.8 >/dev/null
+c key f1 tap >/dev/null; w 20; shot monitor-face; c key f1 tap >/dev/null; cmd "gamemode creative"; w 3
+cmd "setblock $BUS minecraft:air"; cmd "setblock $BCH minecraft:air"; cmd "setblock $BUS ae2:fluix_glass_cable"; w 5
+
+section "advanced_ae: sweep slice 6 crafting recipes and the ExtendedAE circuit cutter recipe"
+cmd "gamemode creative"; cmd "clear @s"
+SS=advanced_ae:shattered_singularity; QA=advanced_ae:quantum_accelerator; QU=advanced_ae:quantum_unit; QP=advanced_ae:quantum_processor
+aae_craft quantumcrafter advanced_ae:quantum_crafter 1 $SS $QA $SS ae2:cell_component_64k $QU ae2:cell_component_64k $SS $QA $SS
+aae_craft quantum_crafter_terminal advanced_ae:quantum_crafter_terminal 1 ae2:pattern_access_terminal $QP - - - - - - -
+aae_craft stock_export_bus advanced_ae:stock_export_bus_part 1 ae2:calculation_processor ae2:export_bus ae2:logic_processor - - - - - -
+aae_craft import_export_bus advanced_ae:import_export_bus_part 1 ae2:import_bus ae2:logic_processor ae2:export_bus - - - - - -
+aae_craft advanced_io_bus advanced_ae:advanced_io_bus_part 1 ae2:speed_card $QP ae2:speed_card advanced_ae:import_export_bus_part $QP advanced_ae:stock_export_bus_part ae2:speed_card $QP ae2:speed_card
+aae_craft throughput_monitor advanced_ae:throughput_monitor 1 ae2:calculation_processor ae2:storage_monitor - - - - - - -
+aae_craft throughput_monitor_configurator advanced_ae:throughput_monitor_configurator 1 - - ae2:speed_card - minecraft:iron_ingot - minecraft:iron_ingot - -
+cmd "setblock 30 100 10 minecraft:air"; cmd "kill @e[type=item]"
+CUT="34 100 12"
+cmd "setblock $CUT minecraft:air"; cmd "setblock $CUT extendedae:circuit_cutter"; w 20
+cmd "item replace block $CUT container.0 with advanced_ae:quantum_alloy_block 1"
+cmd "data merge block $CUT {internalCurrentPower:100000.0d,fluids:[{Fluid:\"minecraft:water\",Amount:300}]}"
+eventually "ExtendedAE's circuit cutter turns a quantum alloy block and 100 mB of water into 9 printed quantum processors" 20 30 "printed_quantum_processor\*9" aae_items $CUT
+check "the cutter used 100 mB of the water" "$(ae2say data get block $CUT)" 'Amount: 200'
+cmd "setblock $CUT minecraft:air"
+
+section "advanced_ae: sweep hover text of the Quantum Upgrade Base card and the 23 upgrade cards"
+cmd "clear @s"; cmd "gamemode survival"
+i=0
+for b in quantum_upgrade_base $UPCARDS; do
+  if [ $i -lt 9 ]; then slot=hotbar.$i; else slot=inventory.$((i - 9)); fi
+  cmd "item replace entity @s $slot with advanced_ae:$b"; i=$((i + 1))
+done
+w 5; c close >/dev/null; w 3; c open-inventory >/dev/null; w 10
+shot card-tip-none
+i=0
+for b in quantum_upgrade_base $UPCARDS; do
+  read -r x y <<< "$(aae_slot_xy $i)"
+  c drag-at 5 5 $x $y >/dev/null; w 10
+  shot card-tip-$(printf %02d $i)-$b
+  K=$(aae_scale "$(aae_png card-tip-none)")
+  aae_over "$b shows a hover tooltip" "$(aae_diff "$(aae_png card-tip-none)" "$(aae_png card-tip-$(printf %02d $i)-$b)" 0 0 533 270 $K)" 1000
+  same "$b's tooltip draws no missing-texture pixels" "$(aae_px "$(aae_png card-tip-$(printf %02d $i)-$b)" magenta 0 0 1600 900)" 0
+  i=$((i + 1))
+done
+c close >/dev/null; w 5; cmd "gamemode creative"; cmd "clear @s"
 
 
 section "advanced_ae: slice 6 Quantum Armor worn in third person"
@@ -2425,8 +2555,7 @@ c key f5 tap >/dev/null; w 10; c key f5 tap >/dev/null; w 10; c key f5 tap >/dev
 cmd "clear @s"
 
 section "advanced_ae: slice 6 scenarios not driven in game"
-skip "slice 6: the invalid-pattern indicator (no vanilla recipe damages a tool), the redstone card's hotkey and the card tooltips"
-skip "slice 6: IE and AIO bus transfer behaviour (the filter import pass re-imports the export, upstream F-9)"
-skip "slice 6: quantum_processor_print_eae in the Inscriber and the Pattern Encoder hotkey"
+skip "slice 6: the invalid-pattern indicator (no vanilla recipe damages a tool), the redstone card's hotkey"
+skip "slice 6: the Pattern Encoder hotkey (unbound by default, no way to bind a key from the script yet)"
 skip "slice 6: placing pattern items into a crafter through the terminal list (clicks on its inventory slots do not reach the menu)"
 skip "slice 6: placing the terminal part and the buses by hand and the crafter output limit's effect"
