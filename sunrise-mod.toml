@@ -16,8 +16,9 @@ issues = "https://github.com/Joeypc6/AE2-Sunrise/issues"
 
 [native]
 game = "26.3"
-# Pinned to Sunrise main (608da27).
-sunrise = "608da278572b173ce8ad16035da8e1691347cd08"
+# Pinned to Sunrise Dev 2026-12-02 (814d486).
+sunrise = "814d486a73389a36d02a4e5b1e04e43edd13a439"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
 
 [dependencies]
 # Draws the AdvancedAE Quantum Armor in 3D when installed.

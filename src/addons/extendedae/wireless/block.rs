@@ -36,8 +36,8 @@ impl BlockPart for Wireless {
                 Some(interact::handled(interact::open_menu(host, event.click)))
             }
             HostSide::Client(host) => {
-                let sneak = host.local_player().and_then(|p| p.body(&*host)).is_some_and(|b| {
-                    let e = b.entity();
+                let sneak = host.local_player().is_some_and(|p| {
+                    let e = p.entity();
                     e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false)
                 });
                 Some(if is_setup_kit(&*host, event.click.stack) || sneak { InteractionResult::Pass } else { InteractionResult::Success })

@@ -180,14 +180,13 @@ fn workbench(host: &mut dyn ServerHost, player: u128) {
 
 /// The item of the block at `pos` if the player is within reach of it (`QuantumChestplate.targetKey`).
 fn target_key(host: &mut dyn ServerHost, player: u128, pos: [i32; 3]) -> Option<AeKey> {
-    let player = host.player(player)?;
-    let at = player.body(&*host)?.entity().position(&*host)?;
+    let at = host.player(player)?.entity().position(&*host)?;
     let centre = [f64::from(pos[0]) + 0.5, f64::from(pos[1]) + 0.5, f64::from(pos[2]) + 0.5];
     let far = (0..3).map(|i| (at[i] - centre[i]).powi(2)).sum::<f64>().sqrt() > PICK_REACH_SERVER;
     if far {
         return None;
     }
-    let level = player.level(&*host)?;
+    let level = host.player(player)?.level(&*host)?;
     let id = level.block(&*host, pos)?.id(&*host)?.to_owned();
     let key = AeKey::item(&id, "", 0, 0);
     stack_of_key(&*host, &key, 1).map(|_| key)

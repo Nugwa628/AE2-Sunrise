@@ -22,7 +22,7 @@ impl ItemPart for NetworkTool {
         // Server-only, as before the hook fired on both sides.
         let HostSide::Server(host) = side else { return None };
         let player = host.player(event.click.player)?;
-        let e = player.body(&*host)?.entity();
+        let e = player.entity();
         if e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false) {
             // The network tool is a wrench too (IAEWrench).
             return crate::bus::wrench(host, event.click);

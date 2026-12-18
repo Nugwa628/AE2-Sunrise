@@ -15,8 +15,8 @@ const ALL_SIDES: u8 = 0b11_1111;
 pub(super) struct Chamber;
 
 fn sneaking(host: &dyn ServerHost, player: u128) -> bool {
-    host.player(player).and_then(|p| p.body(host)).is_some_and(|b| {
-        let e = b.entity();
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
         e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
     })
 }
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn placement_faces_the_player() {
-        let from = |yaw: f32| facing_for(&PlacementSource::Player { yaw, pitch: 0.0, sneaking: false, rotation: None });
+        let from = |yaw: f32| facing_for(&PlacementSource::Player { yaw, pitch: 0.0, sneaking: false });
         // A player looking south (yaw 0) gets a block facing north, back at them.
         assert_eq!([0.0, 90.0, 180.0, 270.0, -90.0].map(from), ["north", "east", "south", "west", "west"]);
         assert_eq!(from(-45.0), "north");

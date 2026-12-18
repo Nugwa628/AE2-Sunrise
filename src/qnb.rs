@@ -321,7 +321,7 @@ pub(crate) fn link_use(
         return None;
     }
     let player = host.player(click.player)?;
-    let e = player.body(&*host)?.entity();
+    let e = player.entity();
     if e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false) {
         return None;
     }

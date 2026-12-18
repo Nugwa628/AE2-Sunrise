@@ -39,8 +39,8 @@ fn with_custom_data(stack: &ItemStack, data: Compound) -> Option<ItemStack> {
 }
 
 fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player).and_then(|p| p.body(host)).is_some_and(|b| {
-        let e = b.entity();
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
         e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
     })
 }
@@ -76,7 +76,7 @@ impl ItemPart for RequesterCard {
             data.insert(js(SETTINGS_FROM), Tag::String(js(REQUESTER_BLOCK)));
             data.remove(&js(P2P_FREQUENCY));
             let card = with_custom_data(event.stack, data)?;
-            let held = host.player(player)?.body(&*host)?.entity();
+            let held = host.player(player)?.entity();
             let _ = LivingRef::new(held).set_hand_item(host, event.click.hand, Some(card));
             notify(host, player, "chat.ae2.SavedSettings");
             return Some(InteractionResult::SuccessServer);

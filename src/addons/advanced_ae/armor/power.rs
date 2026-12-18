@@ -8,7 +8,7 @@ use crate::api::storage::{key_of_stack, register_powered_item};
 use crate::api::wireless::register_linkable;
 use mod_api::{
     ActiveEffect, Component, Compound, DamageItemEvent, HostTransaction, ItemPlace, ItemStack, JavaString, LivingRef,
-    PlayerBodyRef, PlayerRef, Registrar, ServerHost, Tag,
+    PlayerRef, Registrar, ServerHost, Tag,
 };
 use std::ops::ControlFlow;
 
@@ -104,9 +104,7 @@ pub(super) fn tick(host: &mut dyn ServerHost, player: PlayerRef, piece: Piece, p
     let Some(before) = place.with_stack(host, |s| s.project()).flatten() else { return };
     let mut stack = before.clone();
     let creative = player.is_creative(&*host) == Some(true);
-    if let Some(body) = player.body(&*host) {
-        tick_piece(&mut Live { host: &mut *host, player, body }, piece, &mut stack, creative);
-    }
+    tick_piece(&mut Live { host: &mut *host, player }, piece, &mut stack, creative);
     tick_grid_cards(host, player, piece.slot(), &mut stack);
     if stack != before {
         write_data(host, place, &stack);
@@ -130,12 +128,11 @@ trait Wearer {
 struct Live<'a> {
     host: &'a mut dyn ServerHost,
     player: PlayerRef,
-    body: PlayerBodyRef,
 }
 
 impl Wearer for Live<'_> {
     fn motion(&mut self) -> Motion {
-        motion(self.host, self.player, self.body)
+        motion(self.host, self.player)
     }
 
     fn flying(&mut self) -> bool {
@@ -143,31 +140,31 @@ impl Wearer for Live<'_> {
     }
 
     fn grant_flight(&mut self) -> bool {
-        grant_flight(self.host, self.player, self.body)
+        grant_flight(self.host, self.player)
     }
 
     fn magnet(&mut self, state: &Installed) -> bool {
-        magnet(self.host, self.player, self.body, state)
+        magnet(self.host, self.player, state)
     }
 
     fn regenerate(&mut self) {
-        LivingRef::new(self.body.entity()).heal(self.host, REGENERATION);
+        LivingRef::new(self.player.entity()).heal(self.host, REGENERATION);
     }
 
     fn night_vision(&mut self) -> Option<i32> {
         let effect = self.host.effect_key(NIGHT_VISION)?;
-        LivingRef::new(self.body.entity()).effect(&*self.host, effect).map(|e| e.duration)
+        LivingRef::new(self.player.entity()).effect(&*self.host, effect).map(|e| e.duration)
     }
 
     fn add_night_vision(&mut self) {
         let Some(effect) = self.host.effect_key(NIGHT_VISION) else { return };
         let night = ActiveEffect::new(effect, NIGHT_VISION_TICKS, 0, false, false, false);
-        LivingRef::new(self.body.entity()).add_effect(self.host, &night);
+        LivingRef::new(self.player.entity()).add_effect(self.host, &night);
     }
 
     fn remove_night_vision(&mut self) {
         let Some(effect) = self.host.effect_key(NIGHT_VISION) else { return };
-        LivingRef::new(self.body.entity()).remove_effect(self.host, effect);
+        LivingRef::new(self.player.entity()).remove_effect(self.host, effect);
     }
 }
 
@@ -265,9 +262,9 @@ struct Motion {
     airborne: bool,
 }
 
-fn motion(host: &mut dyn ServerHost, player: PlayerRef, body: PlayerBodyRef) -> Motion {
+fn motion(host: &mut dyn ServerHost, player: PlayerRef) -> Motion {
     let can_fly = flight_active(host, player.uuid());
-    let entity = body.entity();
+    let entity = player.entity();
     Motion {
         sprinting: entity.is_sprinting(&*host) == Some(true),
         flying: player.abilities(&*host).is_some_and(|a| a.flying),
@@ -304,7 +301,7 @@ fn speed_acts(card: usize, value: i32, powered: bool, m: Motion) -> bool {
 }
 
 /// creativeFlight's grant: true when this call is what let the player fly.
-fn grant_flight(host: &mut dyn ServerHost, player: PlayerRef, body: PlayerBodyRef) -> bool {
+fn grant_flight(host: &mut dyn ServerHost, player: PlayerRef) -> bool {
     let Some(mut abilities) = player.abilities(&*host) else { return false };
     if abilities.may_fly {
         return false;
@@ -313,7 +310,7 @@ fn grant_flight(host: &mut dyn ServerHost, player: PlayerRef, body: PlayerBodyRe
     if !player.set_abilities(host, abilities) {
         return false;
     }
-    body.entity().add_tag(host, FLIGHT_TAG);
+    player.entity().add_tag(host, FLIGHT_TAG);
     true
 }
 
@@ -327,12 +324,11 @@ fn left_alone(pickup_delay: i32, thrown_by_other: bool) -> bool {
     pickup_delay > 0 && !thrown_by_other
 }
 
-fn magnet(host: &mut dyn ServerHost, player: PlayerRef, body: PlayerBodyRef, state: &Installed) -> bool {
+fn magnet(host: &mut dyn ServerHost, player: PlayerRef, state: &Installed) -> bool {
     if player.is_spectator(&*host) == Some(true) {
         return false;
     }
-    let player_entity = body.entity();
-    let (Some(at), Some(level)) = (player_entity.position(&*host), player.level(&*host)) else { return false };
+    let (Some(at), Some(level)) = (player.entity().position(&*host), player.level(&*host)) else { return false };
     let range = f64::from(state.value);
     let min = at.map(|v| v - range);
     let max = at.map(|v| v + range);
@@ -344,7 +340,7 @@ fn magnet(host: &mut dyn ServerHost, player: PlayerRef, body: PlayerBodyRef, sta
     });
     for entity in entities {
         let Some(item) = host.item_entity(entity) else { continue };
-        let thrown_by_other = item.owner(&*host).is_some_and(|owner| owner != player_entity);
+        let thrown_by_other = item.owner(&*host).is_some_and(|owner| owner != player.entity());
         if left_alone(item.pickup_delay(&*host).unwrap_or(0), thrown_by_other) {
             continue;
         }

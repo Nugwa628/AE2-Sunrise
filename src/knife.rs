@@ -277,9 +277,9 @@ fn clicked(host: &mut dyn ServerHost, event: &MenuClickedEvent<'_>) -> Flow {
     if shift {
         give_back(host, player, out);
     }
-    if let Some(body) = host.player(player).and_then(|p| p.body(&*host)) {
+    if let Some(p) = host.player(player) {
         let slot = if s.hand == Hand::Main { EquipmentSlot::MainHand } else { EquipmentSlot::OffHand };
-        let _ = LivingRef::new(body.entity()).hurt_and_break(host, slot, 1);
+        let _ = LivingRef::new(p.entity()).hurt_and_break(host, slot, 1);
     }
     Flow::Cancel
 }

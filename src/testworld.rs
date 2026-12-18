@@ -108,8 +108,8 @@ fn setup(host: &mut dyn ServerHost, source: &CommandSource, plot: Option<&str>) 
     change_game_rules(host, level);
     remove_all_entities_but_players(host);
     // The player's block, at least 3 above the lowest block.
-    let e = player.body(&*host).map(|b| b.entity());
-    let mut origin = e.and_then(|e| e.block_position(&*host)).unwrap_or([0, 64, 0]);
+    let e = player.entity();
+    let mut origin = e.block_position(&*host).unwrap_or([0, 64, 0]);
     let (min_y, _) = level.height(&*host).unwrap_or((-64, 384));
     if origin[1] - 3 < min_y {
         origin[1] = min_y + 3;
@@ -122,9 +122,7 @@ fn setup(host: &mut dyn ServerHost, source: &CommandSource, plot: Option<&str>) 
     }
     kit_out(host, player.uuid());
     // Only teleport the player if they're not within the bounds already.
-    if let Some(e) = e
-        && !generator.within_bounds(e.block_position(&*host).unwrap_or(origin))
-    {
+    if !generator.within_bounds(e.block_position(&*host).unwrap_or(origin)) {
         let p = generator.start;
         let _ = e.teleport_to(host, [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])], Some([0.0, 0.0]));
     }

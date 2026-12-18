@@ -1,6 +1,6 @@
 //! A server with online players and no game, and process isolation for tests over resettable statics.
 
-use mod_api::prelude::{ConfigHost, EntitiesBackend, EntityPositionBackend, PlayersHost};
+use mod_api::prelude::{ConfigHost, EntityPositionBackend, PlayersHost};
 use mod_api::*;
 use std::sync::{Arc, Mutex};
 
@@ -31,17 +31,8 @@ impl StubHost {
     }
 }
 
-fn entity_id(index: usize) -> EntityId {
-    EntityId::new(u32::try_from(index + 1).expect("stub player index fits in EntityId")).unwrap()
-}
-
 fn entity_ref(index: usize) -> EntityRef {
-    EntityRef::new(WorldEpoch::new(1), entity_id(index), Incarnation::ENTITY)
-}
-
-fn player_ref(index: usize, uuid: u128) -> PlayerRef {
-    let record = PlayerRecord::new((index + 1) as u64).unwrap();
-    mod_api::__private::game::player_ref(WorldEpoch::new(1), record, uuid)
+    EntityRef::new(WorldEpoch::new(1), index as u32)
 }
 
 impl Host for StubHost {
@@ -58,7 +49,7 @@ impl PlayersHost for StubHost {
     fn player(&self, uuid: u128) -> Option<PlayerRef> {
         self.looked_up.lock().unwrap().push(uuid);
         let index = self.players.iter().position(|(p, _)| *p == uuid)?;
-        Some(player_ref(index, uuid))
+        Some(mod_api::__private::game::player_ref(entity_ref(index), uuid))
     }
 }
 mod_api::impl_host_areas!(StubHost, except(config, players));
@@ -66,21 +57,12 @@ impl ServerHost for StubHost {}
 mod_api::impl_server_host_areas!(StubHost);
 
 impl Backend for StubHost {}
-impl EntitiesBackend for StubHost {
-    fn player_body(&self, player: PlayerRef) -> Option<PlayerBodyRef> {
-        let index = self.players.iter().position(|(p, _)| *p == player.uuid())?;
-        if player != player_ref(index, player.uuid()) {
-            return None;
-        }
-        Some(mod_api::__private::game::player_body_ref(player, entity_id(index), Incarnation::ENTITY))
-    }
-}
 impl EntityPositionBackend for StubHost {
     fn entity_position(&self, entity: EntityRef) -> Option<[f64; 3]> {
         self.players.iter().enumerate().find(|(i, _)| entity_ref(*i) == entity).map(|(_, (_, at))| *at)
     }
 }
-mod_api::impl_backend_areas!(StubHost, except(entities, entity_position));
+mod_api::impl_backend_areas!(StubHost, except(entity_position));
 
 /// A play payload's connection: the sender is the connection's player, never one named in the bytes.
 struct Connection<'a> {
@@ -90,14 +72,7 @@ struct Connection<'a> {
 
 impl IPayloadContext for Connection<'_> {
     fn player(&self) -> Result<PlayerRef, PayloadContextError> {
-        let record = self
-            .host
-            .players
-            .iter()
-            .position(|(p, _)| *p == self.sender)
-            .map(|i| PlayerRecord::new((i + 1) as u64).unwrap())
-            .unwrap_or_else(|| PlayerRecord::new(u64::MAX).unwrap());
-        Ok(mod_api::__private::game::player_ref(WorldEpoch::new(1), record, self.sender))
+        Ok(mod_api::__private::game::player_ref(entity_ref(usize::MAX), self.sender))
     }
     fn flow(&self) -> PayloadDirection {
         PayloadDirection::ToServer

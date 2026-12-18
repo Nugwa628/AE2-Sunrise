@@ -89,8 +89,8 @@ pub(crate) fn level_tick(host: &mut dyn ServerHost, level: LevelRef) {
     }
     let players = level.online_players_owned(&*host).unwrap_or_default();
     for player in players {
-        let uuid = player.uuid();
-        let Some(at) = player.body(&*host).and_then(|body| body.entity().position(&*host)) else {
+        let (Some(uuid), Some(at)) = (player.entity().uuid(host), player.entity().position(&*host))
+        else {
             continue;
         };
         for (pos, id) in &here {

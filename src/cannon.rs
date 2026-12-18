@@ -99,7 +99,7 @@ pub(crate) fn fire(
     debug(&format!(
         "cannon: shot of {n} {ammo} penetration {penetration} from {from:?} dir {:?} shooter {:?}",
         unit(from, to),
-        shooter.map(|e| e.id().get())
+        shooter.map(|e| e.id())
     ));
     if penetration <= 0.0 {
         if crate::paint::paint_ball(&ammo).is_some() {
@@ -188,7 +188,7 @@ fn trace(
             let ok = shootable(is_item, living.is_some(), alive);
             debug(&format!(
                 "cannon: candidate {} {kind:?} at {:?} distance {:.2} living {} alive {alive:?} -> {ok}",
-                h.entity.id().get(),
+                h.entity.id(),
                 h.location,
                 h.distance,
                 living.is_some()
@@ -206,7 +206,7 @@ fn trace(
         .map(|c| (c, dist(from, c.location)));
     debug(&format!(
         "cannon: nearest entity {:?} block {:?}",
-        entity.as_ref().map(|e| (e.entity.id().get(), e.distance)),
+        entity.as_ref().map(|e| (e.entity.id(), e.distance)),
         block.as_ref().map(|(c, d)| (c.block, *d))
     ));
     match (
@@ -312,13 +312,13 @@ fn standard_shot(
                     // Dead (or gone): the shot goes on through it.
                     destroyed = !l
                         .alive(&*host)
-                        .unwrap_or_else(|| host.entity(e.id().get()).is_some());
+                        .unwrap_or_else(|| host.entity(e.id()).is_some());
                 } else if hurt(host, e, dmg as f32, shooter) {
-                    destroyed = host.entity(e.id().get()).is_none();
+                    destroyed = host.entity(e.id()).is_none();
                 }
                 debug(&format!(
                     "cannon: entity {} hit for {dmg}, penetration left {penetration}, killed {destroyed}",
-                    e.id().get()
+                    e.id()
                 ));
             }
             Hit::Block(c, _) => {
@@ -364,7 +364,7 @@ fn hurt(host: &mut dyn ServerHost, e: EntityRef, amount: f32, shooter: Option<En
     }
     debug(&format!(
         "cannon: hurt {} by {amount} ({DAMAGE_TYPE} -> {first:?}) dealt {done}",
-        e.id().get()
+        e.id()
     ));
     done
 }
@@ -431,7 +431,7 @@ impl ItemPart for Cannon {
         };
         let player = event.player;
         let p = host.player(player)?;
-        let e = p.body(&*host)?.entity();
+        let e = p.entity();
         let eye = e.eye_position(&*host)?;
         let look = e.view_vector(&*host)?;
         let to = [

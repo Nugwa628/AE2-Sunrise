@@ -305,11 +305,11 @@ fn remove_block_state(host: &mut dyn ServerHost, pos: Pos) {
 
 fn is_sneaking(host: &dyn ServerHost, player: u128) -> bool {
     host.player(player)
-        .and_then(|p| p.body(host))
-        .is_some_and(|b| {
-            let e = b.entity();
+        .map(|p| {
+            let e = p.entity();
             e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
         })
+        .unwrap_or(false)
 }
 
 struct RequesterBlock;

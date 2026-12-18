@@ -108,7 +108,7 @@ fn divider() -> Text {
 // ---- Small helpers
 
 fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player).and_then(|p| p.body(host)).is_some_and(|b| b.entity().is_shift_key_down(host).unwrap_or(false))
+    host.player(player).is_some_and(|p| p.entity().is_shift_key_down(host).unwrap_or(false))
 }
 
 /// The stack in `hand` replaced by `new` (the slot it is in), as the item's own tag changes in place in Java.
@@ -646,7 +646,7 @@ fn replicate(host: &mut dyn ServerHost, stack: &ItemStack, click: &BlockClick<'_
     let min = [inner_lo[0] - 1, inner_lo[1] - 1, inner_lo[2] - 1];
     let max = [inner_hi[0] + 1, inner_hi[1] + 1, inner_hi[2] + 1];
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-    let yaw = host.player(player).and_then(|p| p.body(&*host)).and_then(|b| b.entity().rotation(&*host)).map_or(0.0, |r| r[0]);
+    let yaw = host.player(player).and_then(|p| p.entity().rotation(&*host)).map_or(0.0, |r| r[0]);
     // Invert to maintain correct sign for west/east; rotate by 90 degree, so north/south are negative/positive.
     let x_rot = -signum(wrap_degrees(yaw));
     let z_rot = signum(wrap_degrees(yaw + 90.0));

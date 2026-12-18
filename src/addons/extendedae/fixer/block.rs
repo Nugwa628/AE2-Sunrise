@@ -56,8 +56,7 @@ fn offset(pos: Pos, side: Direction) -> Pos {
 fn insert_fuel(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> bool {
     let Some(held) = click.stack.filter(|s| s.count() > 0 && is_fuel(s)) else { return false };
     let Some(level) = host.level(host.dimension()) else { return false };
-    let Some(body) = host.player(click.player).and_then(|p| p.body(&*host)) else { return false };
-    let Some(be) = host.block_entity(level, click.pos) else { return false };
+    let (Some(player), Some(be)) = (host.player(click.player), host.block_entity(level, click.pos)) else { return false };
     let current = be.item_slot(&*host, FUEL_SLOT).ok().flatten();
     if current.as_ref().is_some_and(|c| !c.is_stackable_with(held)) {
         return false;
@@ -71,7 +70,7 @@ fn insert_fuel(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> bool {
     if host.transaction(|host, tx| be.set_item_slot(host, tx, FUEL_SLOT, Some(merged)).map_err(|_| ())).is_err() {
         return false;
     }
-    let _ = LivingRef::new(body.entity()).set_hand_item(host, click.hand, remainder(held, took));
+    let _ = LivingRef::new(player.entity()).set_hand_item(host, click.hand, remainder(held, took));
     let _ = be.set_changed(host);
     true
 }

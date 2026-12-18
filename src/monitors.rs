@@ -155,12 +155,10 @@ fn is_wrench(id: &str) -> bool {
 }
 
 fn sneaking(host: &dyn ServerHost, player: u128) -> bool {
-    host.player(player)
-        .and_then(|p| p.body(host))
-        .is_some_and(|body| {
-            let e = body.entity();
-            e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
-        })
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
+        e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
+    })
 }
 
 fn hand_slot(host: &dyn ServerHost, player: u128, hand: Hand) -> Option<i32> {

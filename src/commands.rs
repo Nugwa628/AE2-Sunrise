@@ -378,14 +378,11 @@ fn spatial(
             let target = match p {
                 Some(p) => p,
                 None => {
-                    let Some(body) = pl.body(&*host) else {
-                        return fail(host, "NotInSpatialStorageLevel", Vec::new());
-                    };
-                    let in_level = body.entity().level(&*host).is_some_and(|l| host.level(crate::spatial::DIMENSION) == Some(l));
+                    let in_level = pl.entity().level(&*host).is_some_and(|l| host.level(crate::spatial::DIMENSION) == Some(l));
                     if !in_level {
                         return fail(host, "NotInSpatialStorageLevel", Vec::new());
                     }
-                    let at = body.entity().block_position(&*host).unwrap_or([0, 0, 0]);
+                    let at = pl.entity().block_position(&*host).unwrap_or([0, 0, 0]);
                     let found = (1..=last).find(|q| {
                         let (o, s) = (crate::spatial::plot_origin(*q), info(*q).size);
                         at[0] >= o[0] && at[0] <= o[0] + s[0] && at[2] >= o[2] && at[2] <= o[2] + s[2]
@@ -416,7 +413,8 @@ fn spatial(
                 d.insert(java("ae2:plot_id"), Tag::Int(p));
                 d.insert(java("ae2:spatial_size"), Tag::IntArray(size.to_vec()));
             });
-            crate::wireless::give_back(host, pl.uuid(), cell);
+            let Some(uuid) = pl.entity().uuid(host) else { return };
+            crate::wireless::give_back(host, uuid, cell);
         }
         (_, Some(p)) => fail(host, "PlotNotFound", vec![Text::literal(p.to_string())]),
         _ => say(host, help("spatial")),
@@ -430,8 +428,8 @@ fn tp_command(dim: &str, pos: [i32; 3]) -> String {
 
 /// SpatialStorageCommand.runCommandFor: `command` as the player who ran this one.
 fn run_as(host: &mut dyn ServerHost, player: Option<PlayerRef>, command: &str) {
-    let Some(pl) = player else { return };
-    let line = format!("execute as {} run {}", uuid_text(pl.uuid()), command.trim_start_matches('/'));
+    let Some(uuid) = player.and_then(|pl| pl.entity().uuid(host)) else { return };
+    let line = format!("execute as {} run {}", uuid_text(uuid), command.trim_start_matches('/'));
     let _ = host.commands().run_command(&line);
 }
 

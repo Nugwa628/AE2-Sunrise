@@ -109,9 +109,8 @@ fn activate(host: &mut dyn ServerHost, click: &BlockClick<'_>) {
             let one = eject::remainder(&stack, stack.count() - 1);
             if set_slot(host, entity, slot, one)
                 && let Some(player) = host.player(click.player)
-                && let Some(body) = player.body(&*host)
             {
-                let _ = LivingRef::new(body.entity()).set_hand_item(host, click.hand, eject::remainder(&stack, 1));
+                let _ = LivingRef::new(player.entity()).set_hand_item(host, click.hand, eject::remainder(&stack, 1));
             }
         }
         Use::Eject(slot) => {

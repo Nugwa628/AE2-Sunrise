@@ -64,7 +64,7 @@ fn message(pos: Pos, dimension: &str, distance: i32) -> Text {
 
 /// Highlights the provider at `pos` (its part side, or the whole block).
 pub(super) fn show(host: &dyn ClientHost, pos: Pos, side: Option<u8>) {
-    let Some(player) = host.local_player().and_then(|p| p.body(host)).and_then(|b| b.entity().position(host)) else { return };
+    let Some(player) = host.local_player().and_then(|p| p.entity().position(host)) else { return };
     // The duration is measured from the block stood on (getOnPos), the message from the player's block.
     let stood_on = block_of([player[0], player[1] - 1e-5, player[2]]);
     let until = host.millis() + duration_ms(distance_sq(pos, stood_on));

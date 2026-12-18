@@ -761,8 +761,9 @@ impl Hooks for Mod {
 
     fn player_tick_post(&self, host: HostSide, event: &mut PlayerTickPostEvent) {
         let _perf = crate::perf::span(crate::perf::K::PlayerTick);
-        if let HostSide::Server(host) = host {
-            let player = event.player.uuid();
+        if let HostSide::Server(host) = host
+            && let Some(player) = event.player.entity().uuid(host)
+        {
             storage::player_tick(host, player);
             wireless::player_tick(host, player);
             submenu::player_tick(host, player);

@@ -99,8 +99,8 @@ pub(crate) fn here(host: &dyn Host) -> Option<LevelRef> {
 
 /// Whether `player` is sneaking (InteractionUtil.isInAlternateUseMode), read on either side.
 pub(crate) fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player).and_then(|p| p.body(host)).is_some_and(|b| {
-        let e = b.entity();
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
         e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
     })
 }

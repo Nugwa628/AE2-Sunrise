@@ -31,8 +31,8 @@ fn package_stack(host: &dyn Host, packed: &Packed) -> Option<ItemStack> {
 }
 
 fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player).and_then(|p| p.body(host)).is_some_and(|b| {
-        let e = b.entity();
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
         e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
     })
 }
@@ -123,10 +123,8 @@ fn finish(host: &mut dyn ServerHost, level: LevelRef, click: &BlockClick<'_>, pa
     let at = click.pos.map(|c| f64::from(c) + 0.5);
     let _ = level.spawn_item(host, at[0], at[1], at[2], package, PICKUP_DELAY);
     if let (Some(tape), Some(player)) = (click.stack, host.player(click.player)) {
-        if let Ok(worn) = tape.hurt_and_break(host, level, 1, Some(player))
-            && let Some(body) = player.body(&*host)
-        {
-            let _ = LivingRef::new(body.entity()).set_hand_item(host, click.hand, worn);
+        if let Ok(worn) = tape.hurt_and_break(host, level, 1, Some(player)) {
+            let _ = LivingRef::new(player.entity()).set_hand_item(host, click.hand, worn);
         }
     }
     InteractionResult::SuccessServer

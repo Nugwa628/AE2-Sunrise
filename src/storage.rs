@@ -1062,12 +1062,11 @@ fn viewer_checked(host: &dyn Host, player: u128) -> Option<(Pos, String, bool)> 
     }
     let ok = (|| -> Result<(), &'static str> {
         let p = host.player(player).ok_or("player gone")?;
-        let e = p.body(host).ok_or("no body")?.entity();
-        let level = e.level(host).ok_or("no level")?;
+        let level = p.entity().level(host).ok_or("no level")?;
         if dim != host.dimension() || Some(level) != here(host) {
             return Err("another level");
         }
-        let at = e.position(host).ok_or("no position")?;
+        let at = p.entity().position(host).ok_or("no position")?;
         // A hosted part's record names its virtual position: the reach is to its cable bus's block.
         let near = real(pos);
         let d2: f64 = (0..3).map(|i| (at[i] - f64::from(near[i]) - 0.5).powi(2)).sum();
@@ -1109,7 +1108,7 @@ pub(crate) fn viewer_for_button(host: &dyn Host, player: u128) -> Option<(Pos, S
         // A wireless terminal: no reach to the block; its session's checks stand in.
         return crate::wireless::session_ok(player).then_some((pos, block, false));
     }
-    let at = host.player(player)?.body(host)?.entity().position(host)?;
+    let at = host.player(player)?.entity().position(host)?;
     // A hosted part's record names its virtual position (past the world's top): the reach is to its cable bus's
     // block, as `viewer_checked`'s.
     let near = real(pos);
@@ -1744,7 +1743,8 @@ pub(crate) fn quick_move(host: &mut dyn ServerHost, pos: Pos, slot: usize, conta
     let Some(stack) = source.clone() else { return false };
     let stack = &stack;
     let dim = host.dimension();
-    let acting = host.players().acting_player().map(|p| p.uuid());
+    let acting = host.players().acting_player();
+    let acting = acting.and_then(|p| p.entity().uuid(host));
     let found = with_store(|s| acting_terminal(&s.viewers, acting, dim, pos));
     debug(&format!("quick_move slot {slot} of {container_slots} at {pos:?}: acting {acting:?}, viewer {found:?}"));
     let Some((player, chest)) = found else { return false };

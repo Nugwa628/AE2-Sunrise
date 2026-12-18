@@ -57,7 +57,7 @@ fn message(pos: Pos, dimension: &str, blocks: i32) -> Text {
 }
 
 pub(super) fn show(host: &dyn ClientHost, pos: Pos) {
-    let Some(player) = host.local_player().and_then(|p| p.body(host)).and_then(|b| b.entity().position(host)) else { return };
+    let Some(player) = host.local_player().and_then(|p| p.entity().position(host)) else { return };
     let away = distance(pos, block_of(player));
     let until = host.millis() + duration_ms(away);
     let dimension = host.dimension();

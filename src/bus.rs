@@ -1072,7 +1072,7 @@ pub(crate) fn place_predicted(host: &dyn Host, stack: &ItemStack, click: &BlockC
 pub(crate) fn place(host: &mut dyn ServerHost, stack: &ItemStack, click: &BlockClick<'_>) -> Option<InteractionResult> {
     let level = here(&*host)?;
     let player = host.player(click.player)?;
-    let e = player.body(&*host)?.entity();
+    let e = player.entity();
     let (pos, mut c, side, facade) = place_target(&*host, level, stack, click)?;
     let item = crate::cells::sid(stack).to_owned();
     match &facade {
@@ -1096,7 +1096,9 @@ pub(crate) fn place(host: &mut dyn ServerHost, stack: &ItemStack, click: &BlockC
         {
             own.insert(java("hz_item_components"), Tag::Compound(comps));
         }
-        crate::planes::set_owner(&mut own, player.uuid());
+        if let Some(u) = e.uuid(host) {
+            crate::planes::set_owner(&mut own, u);
+        }
         p.insert(java("nbt"), Tag::Compound(own));
         nbt.insert(java(&part_key(side)), Tag::Compound(p));
     }
@@ -1164,10 +1166,9 @@ pub(crate) fn place_cable(host: &mut dyn ServerHost, stack: &ItemStack, player: 
     crate::effects::sound_at(host, at, "minecraft:block.glass.place", 1.0, 0.8);
     if let Some(p) = host.player(player)
         && !p.is_creative(&*host).unwrap_or(false)
-        && let Some(body) = p.body(&*host)
     {
         let left = stack.count().saturating_sub(1);
-        let _ = LivingRef::new(body.entity()).set_hand_item(host, hand, if left == 0 { None } else { crate::cells::with_count(stack, left) });
+        let _ = LivingRef::new(p.entity()).set_hand_item(host, hand, if left == 0 { None } else { crate::cells::with_count(stack, left) });
     }
     debug(&format!("bus: {cable} placed at {at:?}"));
     Some(InteractionResult::SuccessServer)
@@ -1706,8 +1707,7 @@ pub(crate) fn break_cell(host: &mut dyn ServerHost, pos: Pos) -> bool {
     let Some(level) = here(&*host) else { return false };
     let Some(c) = cell(&*host, level, pos) else { return false };
     let Some(player) = host.players().acting_player() else { return false };
-    let Some(body) = player.body(&*host) else { return false };
-    let e = body.entity();
+    let e = player.entity();
     let (Some(eye), Some(look)) = (e.eye_position(&*host), e.view_vector(&*host)) else { return false };
     let creative = player.is_creative(&*host).unwrap_or(false);
     let arms = host.block_entity(level, pos).and_then(|b| b.data(&*host)).and_then(|n| match n.get(&java("looks")) {
@@ -1736,13 +1736,11 @@ pub(crate) fn punched_part(host: &dyn ServerHost, level: LevelRef, pos: Pos, fac
     {
         return Some((player.uuid(), w));
     }
-    if let Some(body) = player.body(host) {
-        let e = body.entity();
-        if let (Some(eye), Some(look)) = (e.eye_position(host), e.view_vector(host)) {
-            let o = [eye[0] - f64::from(pos[0]), eye[1] - f64::from(pos[1]), eye[2] - f64::from(pos[2])];
-            if let Some(w) = pick_ray(&c, 0, o, look).filter(|w| *w < 6) {
-                return Some((player.uuid(), w));
-            }
+    let e = player.entity();
+    if let (Some(eye), Some(look)) = (e.eye_position(host), e.view_vector(host)) {
+        let o = [eye[0] - f64::from(pos[0]), eye[1] - f64::from(pos[1]), eye[2] - f64::from(pos[2])];
+        if let Some(w) = pick_ray(&c, 0, o, look).filter(|w| *w < 6) {
+            return Some((player.uuid(), w));
         }
     }
     let side = side_of(face)?;
@@ -1877,10 +1875,9 @@ pub(crate) fn use_cell(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Opt
         return None;
     };
     let at = rel_point(pos, click.hit.point);
-    let player = host.player(click.player);
-    let entity = player.and_then(|p| p.body(&*host)).map(|b| b.entity());
-    let eye = entity
-        .and_then(|e| e.eye_position(&*host))
+    let eye = host
+        .player(click.player)
+        .and_then(|p| p.entity().eye_position(&*host))
         .map(|e| [e[0] - f64::from(pos[0]), e[1] - f64::from(pos[1]), e[2] - f64::from(pos[2])]);
     let picked = pick_click(&c, at, click.hit.face, eye);
     debug(&format!(
@@ -1908,8 +1905,8 @@ pub(crate) fn use_cell(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Opt
     if !part_has_screen(&id) {
         return Some(InteractionResult::Pass);
     }
-    let player = player?;
-    let e = entity?;
+    let player = host.player(click.player)?;
+    let e = player.entity();
     if e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false) {
         return None;
     }
@@ -2660,11 +2657,7 @@ pub(crate) fn from_client(host: &mut dyn ServerHost, player: u128, data: &[u8]) 
         return;
     }
     let pos = [f[0] as i32, f[1] as i32, f[2] as i32];
-    let near = host
-        .player(player)
-        .and_then(|p| p.body(&*host))
-        .and_then(|b| b.entity().eye_position(&*host))
-        .is_some_and(|e| {
+    let near = host.player(player).and_then(|p| p.entity().eye_position(&*host)).is_some_and(|e| {
         (0..3).map(|i| (e[i] - f64::from(pos[i]) - 0.5).powi(2)).sum::<f64>() < 8.0 * 8.0
     });
     if near {
@@ -2705,8 +2698,7 @@ pub(crate) fn draw_placement_preview(host: &dyn ClientHost, draw: &mut dyn World
         return;
     }
     let Some(player) = host.local_player() else { return };
-    let Some(body) = player.body(host) else { return };
-    let e = body.entity();
+    let e = player.entity();
     let Some(stack) = LivingRef::new(e).hand_item_owned(host, Hand::Main) else { return };
     let item = crate::cells::sid(&stack);
     let facade = item == "ae2:facade";
@@ -2788,8 +2780,7 @@ pub(crate) fn aimed_node(host: &dyn Host, level: LevelRef, click: &BlockClick<'_
     let at = rel_point(pos, click.hit.point);
     let eye = host
         .player(click.player)
-        .and_then(|p| p.body(host))
-        .and_then(|b| b.entity().eye_position(host))
+        .and_then(|p| p.entity().eye_position(host))
         .map(|e| [e[0] - f64::from(pos[0]), e[1] - f64::from(pos[1]), e[2] - f64::from(pos[2])]);
     let side = pick_click(&c, at, click.hit.face, eye).filter(|s| *s < 6)?;
     c.parts[side].as_ref()?;
@@ -2987,7 +2978,7 @@ pub(crate) fn wrench(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Optio
     let pos = click.pos;
     let c = cell(&*host, level, pos)?;
     let player = host.player(click.player)?;
-    let e = player.body(&*host)?.entity();
+    let e = player.entity();
     if !(e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false)) {
         return None;
     }

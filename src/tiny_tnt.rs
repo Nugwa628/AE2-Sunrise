@@ -120,7 +120,7 @@ pub(crate) fn spawn_primed(host: &mut dyn ServerHost, at: [f64; 3], fuse: i32) {
     let mut state = Compound::new();
     state.insert(java("Name"), Tag::String(java(TINY_TNT)));
     nbt.insert(java("block_state"), Tag::Compound(state));
-    let id = here(&*host).and_then(|l| l.summon(host, "minecraft:tnt", at, nbt).ok().flatten()).map(|e| e.id().get());
+    let id = here(&*host).and_then(|l| l.summon(host, "minecraft:tnt", at, nbt).ok().flatten()).map(EntityRef::id);
     debug(&format!(
         "tiny_tnt: summon at {at:?} in {dim} fuse {fuse} -> {id:?} (entity found {})",
         id.is_some_and(|id| host.entity(id).is_some())
@@ -174,14 +174,12 @@ pub(crate) fn block_use(
     }
     queue_prime(host.dimension(), click.pos, FUSE);
     let player = host.player(click.player)?;
-    if !player.is_creative(&*host).unwrap_or(false)
-        && let Some(body) = player.body(&*host)
-    {
+    if !player.is_creative(&*host).unwrap_or(false) {
         let slot = match click.hand {
             Hand::Main => EquipmentSlot::MainHand,
             Hand::Off => EquipmentSlot::OffHand,
         };
-        let _ = LivingRef::new(body.entity()).hurt_and_break(host, slot, 1);
+        let _ = LivingRef::new(player.entity()).hurt_and_break(host, slot, 1);
     }
     Some(InteractionResult::SuccessServer)
 }
@@ -328,7 +326,7 @@ pub(crate) fn explosion_start(host: &mut dyn ServerHost, ex: &ExplosionStart<'_>
             .filter(|((d, _), _)| d == dim)
             .map(|((_, id), l)| (*id, l.at))
             .collect();
-        let found = ours(ex.source.map(|e| e.id().get()), ex.radius, ex.center, &candidates);
+        let found = ours(ex.source.map(EntityRef::id), ex.radius, ex.center, &candidates);
         if let Some(id) = found {
             s.lit.remove(&(dim.to_owned(), id));
         }
@@ -417,7 +415,7 @@ fn explode(host: &mut dyn ServerHost, at: [f64; 3], source: u32) {
             [at[0] + 1.5, at[1] + 1.5, at[2] + 1.5],
         )
         .unwrap_or_default();
-    near.retain(|e| e.id().get() != source);
+    near.retain(|e| Some(e.id()) != Some(source));
     crate::world::explosion_transform(host, &mut near);
     for e in near {
         let _ = e.hurt(host, "minecraft:explosion", 6.0, src, None);

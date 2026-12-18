@@ -164,8 +164,7 @@ fn auto_feed(host: &mut dyn ServerHost, player: PlayerRef, node: LinkedNode, fil
 /// ItemStack.finishUsingItem's effect on the eater: the food, its consume effects and a stew's.
 fn eat(host: &mut dyn ServerHost, player: PlayerRef, stack: &ItemStack, food: &Food) {
     player.feed(host, food.nutrition, food.saturation_modifier());
-    let Some(body) = player.body(&*host) else { return };
-    let Some(living) = host.living(body.entity()) else { return };
+    let Some(living) = host.living(player.entity()) else { return };
     if let Some(Tag::Compound(consumable)) = component(&*host, stack, "minecraft:consumable")
         && let Some(Tag::List(effects)) = field(&consumable, "on_consume_effects")
     {

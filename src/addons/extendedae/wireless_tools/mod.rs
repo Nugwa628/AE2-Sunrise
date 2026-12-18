@@ -23,8 +23,8 @@ fn key(s: &str) -> JavaString {
 }
 
 fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player).and_then(|p| p.body(host)).is_some_and(|b| {
-        let e = b.entity();
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
         e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
     })
 }
@@ -61,8 +61,8 @@ fn store(host: &mut dyn ServerHost, player: u128, hand: Hand, stack: &ItemStack,
     if tag == custom_data(stack) {
         return;
     }
-    let (Some(new), Some(body)) = (with_custom_data(stack, tag), host.player(player).and_then(|p| p.body(&*host))) else { return };
-    let _ = LivingRef::new(body.entity()).set_hand_item(host, hand, Some(new));
+    let (Some(new), Some(p)) = (with_custom_data(stack, tag), host.player(player)) else { return };
+    let _ = LivingRef::new(p.entity()).set_hand_item(host, hand, Some(new));
 }
 
 // ---- The level

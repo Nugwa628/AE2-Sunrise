@@ -668,7 +668,7 @@ fn reach(host: &mut dyn ServerHost, player: u128, stack: &ItemStack) -> Result<(
             (p, range_for(n), crate::net::device_state(here_dim, p).2)
         })
         .collect();
-    let at = host.player(player).and_then(|p| p.body(&*host)).and_then(|b| b.entity().position(&*host)).ok_or("chat.ae2.OutOfRange")?;
+    let at = host.player(player).and_then(|p| p.entity().position(&*host)).ok_or("chat.ae2.OutOfRange")?;
     best_wap(at, &waps).ok_or("chat.ae2.OutOfRange")
 }
 

@@ -147,7 +147,7 @@ mod tests {
     use super::*;
 
     fn player(yaw: f32, pitch: f32) -> PlacementSource {
-        PlacementSource::Player { yaw, pitch, sneaking: false, rotation: None }
+        PlacementSource::Player { yaw, pitch, sneaking: false }
     }
 
     #[test]

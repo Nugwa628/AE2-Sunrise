@@ -298,10 +298,8 @@ pub(crate) fn charger_use(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> 
     {
         let _ = host.transaction(|host, tx| be.set_item_slot(host, tx, 0, with_count(&held, 1)).map_err(|_| ()));
         // Inventory.removeItem(selected, 1): taken in creative too.
-        if let Some(player) = host.player(click.player)
-            && let Some(body) = player.body(&*host)
-        {
-            let _ = LivingRef::new(body.entity()).set_hand_item(host, click.hand, with_count(&held, held.count() - 1));
+        if let Some(player) = host.player(click.player) {
+            let _ = LivingRef::new(player.entity()).set_hand_item(host, click.hand, with_count(&held, held.count() - 1));
         }
     }
     Some(InteractionResult::SuccessServer)
@@ -680,7 +678,7 @@ pub(crate) fn transform_scan(host: &mut dyn ServerHost, level: LevelRef, dimensi
     if tick % 5 != 0 || POST_TICKS.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    let items: Vec<u32> = level.all_entities_owned(&*host).unwrap_or_default().into_iter().filter(|e| e.kind(&*host).is_some_and(crate::util::is_item_entity)).map(|e| e.id().get()).collect();
+    let items: Vec<u32> = level.all_entities_owned(&*host).unwrap_or_default().into_iter().filter(|e| e.kind(&*host).is_some_and(crate::util::is_item_entity)).map(|e| e.id()).collect();
     for id in items {
         item_entity_tick(host, dimension, id, 5);
     }

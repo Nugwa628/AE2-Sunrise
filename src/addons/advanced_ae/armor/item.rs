@@ -109,8 +109,7 @@ impl PlayerHooks for FlightCleanup {
     /// Takes back the flight the card gave once the worn chestplate no longer gives it.
     fn player_tick_pre(&self, host: HostSide, player: PlayerRef) {
         let HostSide::Server(host) = host else { return };
-        let Some(body) = player.body(&*host) else { return };
-        let entity = body.entity();
+        let entity = player.entity();
         if !entity.tags(&*host).is_some_and(|tags| tags.contains(FLIGHT_TAG)) {
             return;
         }

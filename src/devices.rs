@@ -512,7 +512,7 @@ fn use_block(host: &mut dyn ServerHost, click: &BlockClick<'_>) -> Option<Intera
     }
     crate::cells::ids(&*host);
     let player = host.player(click.player)?;
-    let e = player.body(&*host)?.entity();
+    let e = player.entity();
     if e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false) {
         return None;
     }

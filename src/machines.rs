@@ -139,11 +139,11 @@ fn button_allowed(host: &dyn Host, player: u128, pos: Pos, block: &str, id: i32)
     if crate::net::block_id(host, level, pos) != block {
         return false;
     }
-    let Some(body) = host.player(player).and_then(|p| p.body(host)) else { return false };
-    if body.entity().level(host) != Some(level) {
+    let Some(p) = host.player(player) else { return false };
+    if p.entity().level(host) != Some(level) {
         return false;
     }
-    let Some(at) = body.entity().position(host) else { return false };
+    let Some(at) = p.entity().position(host) else { return false };
     let d2: f64 = (0..3).map(|i| (at[i] - f64::from(pos[i]) - 0.5).powi(2)).sum();
     d2 <= 64.0
 }

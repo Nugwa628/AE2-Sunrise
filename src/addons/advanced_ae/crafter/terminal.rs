@@ -582,11 +582,7 @@ pub(crate) fn player_logout(player: u128) {
 /// The pattern config's back button: opens the terminal the player left for it; false when it is gone or out of reach.
 pub(crate) fn reopen(host: &mut dyn ServerHost, player: u128) -> bool {
     let Some((dimension, node, anchor)) = with_returns(|r| r.remove(&player)) else { return false };
-    let reachable = host
-        .player(player)
-        .and_then(|p| p.body(&*host))
-        .and_then(|b| b.entity().eye_position(&*host))
-        .is_some_and(|eye| in_reach(eye, anchor));
+    let reachable = host.player(player).and_then(|p| p.entity().eye_position(&*host)).is_some_and(|eye| in_reach(eye, anchor));
     host.dimension() == dimension && reachable && is_terminal_at(&*host, node) && open(host, player, node, anchor)
 }
 

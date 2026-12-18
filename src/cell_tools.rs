@@ -24,12 +24,10 @@ const PROVIDER: &str = "ae2:pattern_provider";
 const BLANK: &str = "ae2:blank_pattern";
 
 fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player)
-        .and_then(|p| p.body(host))
-        .is_some_and(|body| {
-            let e = body.entity();
-            e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
-        })
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
+        e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
+    })
 }
 
 /// `displayClientMessage(PlayerMessages.*, true)`: AE2's translated line `key` on the action bar.

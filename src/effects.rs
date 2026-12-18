@@ -336,8 +336,7 @@ pub(crate) fn client_tick(event: &mut BlockEntityClientTickEvent<'_>) {
     // Block.animateTick runs when the client's random pick lands on the block.
     let Some(me) = host
         .local_player()
-        .and_then(|p| p.body(&*host))
-        .and_then(|b| b.entity().position(&*host))
+        .and_then(|p| p.entity().position(&*host))
     else {
         return;
     };

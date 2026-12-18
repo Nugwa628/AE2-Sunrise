@@ -381,7 +381,7 @@ fn annihilate(host: &mut dyn ServerHost, pos: Pos, fields: &Fields) -> bool {
     let tool = breaking_tool(&*host, fields);
     // ItemPickupStrategy.obtainBlockDrops: rolled with the owner's fake player as the breaker; everything it would
     // drop must fit, else nothing is broken.
-    let breaker = fake_for(host, level, owner_of(Some(&fields.nbt))).and_then(|p| p.body(&*host)).map(PlayerBodyRef::entity);
+    let breaker = fake_for(host, level, owner_of(Some(&fields.nbt))).map(|p| p.entity());
     let Ok(Some(drops)) = level.block_drops(host, t, tool.as_ref(), breaker) else { return worked };
     let keys: Vec<(crate::core::AeKey, i64)> = drops.iter().map(|d| (crate::cells::key_of(&*host, d), i64::from(d.count()))).collect();
     if keys.iter().any(|(k, n)| crate::storage::simulate(host, scope, None, k, *n, true) < *n) {
@@ -684,7 +684,7 @@ pub(crate) fn close_formation(host: &mut dyn ServerHost, f: Formation) {
         // Who put it in, if a player's action did (a terminal's shift-click): where a use that waited and took nothing
         // gives it back (Java left it in their inventory).
         let acting = host.players().acting_player();
-        let source = acting.map(PlayerRef::uuid);
+        let source = acting.and_then(|p| p.entity().uuid(host));
         let back = Refund { dim, pos: f.pos, key: key.clone(), amount: 1, source };
         let at = real(f.pos);
         let step = [f.target[0] - at[0], f.target[1] - at[1], f.target[2] - at[2]];

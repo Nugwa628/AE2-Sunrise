@@ -323,12 +323,10 @@ pub(crate) fn slot_target(pos: Pos, slot: usize) -> (Pos, u32) {
 }
 
 fn sneaking(host: &dyn Host, player: u128) -> bool {
-    host.player(player)
-        .and_then(|p| p.body(host))
-        .is_some_and(|b| {
-            let e = b.entity();
-            e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
-        })
+    host.player(player).is_some_and(|p| {
+        let e = p.entity();
+        e.is_shift_key_down(host).unwrap_or(false) || e.is_crouching(host).unwrap_or(false)
+    })
 }
 
 fn say(host: &mut dyn ServerHost, player: u128, text: &str) {
@@ -339,8 +337,8 @@ fn say(host: &mut dyn ServerHost, player: u128, text: &str) {
 
 /// Whether the player stands within reach of the block (8 blocks, as the menus' checks).
 fn in_reach(host: &dyn Host, player: u128, pos: Pos) -> bool {
-    let Some(body) = host.player(player).and_then(|p| p.body(host)) else { return false };
-    let Some(at) = body.entity().position(host) else { return false };
+    let Some(p) = host.player(player) else { return false };
+    let Some(at) = p.entity().position(host) else { return false };
     let pos = real(pos);
     (0..3).map(|i| (at[i] - f64::from(pos[i]) - 0.5).powi(2)).sum::<f64>() <= 64.0
 }

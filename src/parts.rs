@@ -2154,7 +2154,7 @@ pub(crate) fn memory_card_use(host: &mut dyn ServerHost, held: &ItemStack, click
     let (menu, _) = menu_of(block)?;
     let level = here(&*host)?;
     let player = click.player;
-    let e = host.player(player)?.body(&*host)?.entity();
+    let e = host.player(player)?.entity();
     let sneaking = e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false);
     // MemoryCardItem.notifyUser: PlayerMessages' line on the action bar.
     let say = |host: &mut dyn ServerHost, key: &str| {
@@ -2219,7 +2219,7 @@ pub(crate) fn p2p_use(host: &mut dyn ServerHost, click: &BlockClick<'_>, block: 
         }
     };
     if sid(&stack) == "ae2:memory_card" {
-        let e = host.player(player)?.body(&*host)?.entity();
+        let e = host.player(player)?.entity();
         let sneaking = e.is_shift_key_down(&*host).unwrap_or(false) || e.is_crouching(&*host).unwrap_or(false);
         if sneaking {
             // P2PTunnelPart.onPartShiftActivate: a new frequency for an output, an unset one, or the one the card
