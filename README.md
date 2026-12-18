@@ -16,7 +16,7 @@ Jm3, ramidzkh / Applied Energistics) are listed in [`LICENSE`](LICENSE), [`NOTIC
 repository's issues.
 
 - **Mod id** `ae2`, **version** 15.4.20 (also owns addon namespaces `merequester`, `extendedae`, `advanced_ae`, `appmek`).
-- **Game build:** pinned to Sunrise `main` commit `608da278572b173ce8ad16035da8e1691347cd08` (post-`#8317` core triad refactor),
+- **Game build:** pinned to Sunrise Dev 2026-12-02, game commit `814d486a73389a36d02a4e5b1e04e43edd13a439`,
   Minecraft 26.3. The launcher compiles the mod from this source against that build; a newer build needs a repinned
   release.
 - **Native code is not sandboxed:** the launcher asks you to trust it before building it.
